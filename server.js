@@ -5,6 +5,7 @@ import helmet from 'helmet'
 import morgan from 'morgan'
 import dotenv from 'dotenv'
 import connectDB from './config/db.js'
+import adminAuthRoutes from './routes/adminAuthRoutes.js'
 
 dotenv.config()
 
@@ -21,6 +22,7 @@ app.use(express.json({ limit: '10mb' }))
 app.use(express.urlencoded({ extended: true }))
 app.use(morgan('dev'))
 
+// Health Check
 app.get('/', (req, res) => {
   res.status(200).json({
     success: true,
@@ -28,6 +30,10 @@ app.get('/', (req, res) => {
   })
 })
 
+// Admin Authentication Routes
+app.use('/api/admin', adminAuthRoutes)
+
+// Server
 const PORT = process.env.PORT || 5000
 
 const startServer = async () => {
