@@ -1,0 +1,204 @@
+import Availability from '../models/Availability.js'
+import Property from '../models/Property.js'
+import Booking from '../models/Booking.js'
+
+// Get Availability for a Date Range
+export const getAvailability = async (req, res) => {
+  try {
+    const { startDate, endDate } = req.query
+
+    if (!startDate || !endDate || endDate < startDate) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid date range.'
+      })
+    }
+
+    const property = await Property.findOne()
+
+    if (!property) {
+      return res.status(404).json({
+        success: false,
+        message: 'Property not found.'
+      })
+    }
+
+    const start = new Date(`${startDate}T00:00:00.000Z`)
+    const end = new Date(`${endDate}T00:00:00.000Z`)
+
+    const [blockedDates, bookings] = await Promise.all([
+      Availability.find({
+        propertyId: property._id,
+        date: { $gte: start, $lte: end },
+        status: 'blocked'
+      }),
+
+      Booking.find({
+        checkIn: { $lte: end },
+        checkOut: { $gt: start },
+        bookingStatus: { $in: ['Confirmed', 'Completed'] }
+      }).select('checkIn checkOut bookingId')
+    ])
+
+    res.status(200).json({
+      success: true,
+      data: {
+        blockedDates,
+        bookings
+      }
+    })
+  } catch (error) {
+    console.error('Get Availability Error:', error)
+
+    res.status(500).json({
+      success: false,
+      message: 'Unable to fetch availability.',
+      error: error.message
+    })
+  }
+}
+
+
+// Block a Date Range
+export const blockDates = async (req, res) => {
+  try {
+    const { startDate, endDate, reason } = req.body
+
+    if (!startDate || !endDate || endDate < startDate) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid date range.'
+      })
+    }
+
+    const property = await Property.findOne()
+
+    if (!property) {
+      return res.status(404).json({
+        success: false,
+        message: 'Property not found.'
+      })
+    }
+
+    const start = new Date(`${startDate}T00:00:00.000Z`)
+    const end = new Date(`${endDate}T00:00:00.000Z`)
+
+    // Confirmed bookings cannot be manually blocked.
+    const overlappingBooking = await Booking.findOne({
+      checkIn: { $lte: end },
+      checkOut: { $gt: start },
+      bookingStatus: { $in: ['Confirmed', 'Completed'] }
+    })
+
+    if (overlappingBooking) {
+      return res.status(409).json({
+        success: false,
+        message: 'This date range contains a confirmed booking and cannot be blocked.'
+      })
+    }
+
+    const operations = []
+
+    for (
+      let date = new Date(start);
+      date <= end;
+      date.setUTCDate(date.getUTCDate() + 1)
+    ) {
+      operations.push({
+        updateOne: {
+          filter: {
+            propertyId: property._id,
+            date: new Date(date)
+          },
+          update: {
+            $set: {
+              status: 'blocked',
+              reason: reason || 'Blocked by admin',
+              blockedBy: 'admin'
+            }
+          },
+          upsert: true
+        }
+      })
+    }
+
+    if (operations.length) {
+      await Availability.bulkWrite(operations)
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Selected dates blocked successfully.'
+    })
+  } catch (error) {
+    console.error('Block Dates Error:', error)
+
+    res.status(500).json({
+      success: false,
+      message: 'Unable to block dates.',
+      error: error.message
+    })
+  }
+}
+
+
+// Unblock a Date Range
+export const unblockDates = async (req, res) => {
+  try {
+    const { startDate, endDate } = req.body
+
+    if (!startDate || !endDate || endDate < startDate) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid date range.'
+      })
+    }
+
+    const property = await Property.findOne()
+
+    if (!property) {
+      return res.status(404).json({
+        success: false,
+        message: 'Property not found.'
+      })
+    }
+
+    const start = new Date(`${startDate}T00:00:00.000Z`)
+    const end = new Date(`${endDate}T00:00:00.000Z`)
+
+    const operations = []
+
+    for (
+      let date = new Date(start);
+      date <= end;
+      date.setUTCDate(date.getUTCDate() + 1)
+    ) {
+      operations.push({
+        deleteOne: {
+          filter: {
+            propertyId: property._id,
+            date: new Date(date),
+            status: 'blocked'
+          }
+        }
+      })
+    }
+
+    if (operations.length) {
+      await Availability.bulkWrite(operations)
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Selected dates are now available.'
+    })
+  } catch (error) {
+    console.error('Unblock Dates Error:', error)
+
+    res.status(500).json({
+      success: false,
+      message: 'Unable to unblock dates.',
+      error: error.message
+    })
+  }
+}
