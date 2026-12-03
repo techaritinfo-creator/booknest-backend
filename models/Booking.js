@@ -1,0 +1,86 @@
+import mongoose from 'mongoose'
+
+const bookingSchema = new mongoose.Schema(
+  {
+    bookingId: {
+      type: String,
+      unique: true,
+      default: () => `BN${Date.now()}`
+    },
+
+    guest: {
+      name: { type: String, required: true, trim: true },
+      email: { type: String, required: true, lowercase: true, trim: true },
+      phone: { type: String, required: true, trim: true }
+    },
+
+    checkIn: {
+      type: Date,
+      required: true
+    },
+
+    checkOut: {
+      type: Date,
+      required: true
+    },
+
+    adults: {
+      type: Number,
+      required: true,
+      min: 1,
+      default: 1
+    },
+
+    children: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+
+    selectedMeals: [
+      {
+        name: String,
+        quantity: { type: Number, default: 1 },
+        price: { type: Number, default: 0 }
+      }
+    ],
+
+    specialRequests: {
+      type: String,
+      default: ''
+    },
+
+    baseAmount: {
+      type: Number,
+      default: 0
+    },
+
+    taxAmount: {
+      type: Number,
+      default: 0
+    },
+
+    totalAmount: {
+      type: Number,
+      required: true,
+      default: 0
+    },
+
+    paymentStatus: {
+      type: String,
+      enum: ['Pending', 'Paid', 'Partially Paid', 'Failed', 'Refunded'],
+      default: 'Pending'
+    },
+
+    bookingStatus: {
+      type: String,
+      enum: ['Pending', 'Confirmed', 'Cancelled', 'Completed'],
+      default: 'Pending'
+    }
+  },
+  { timestamps: true }
+)
+
+const Booking = mongoose.model('Booking', bookingSchema)
+
+export default Booking
