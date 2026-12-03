@@ -6,10 +6,15 @@ import {
   updateProperty
 } from '../controllers/propertyController.js'
 
+import authMiddleware from '../middleware/authMiddleware.js'
+
 const router = express.Router()
 
-router.post('/', createProperty)
+// Public: Booking engine can fetch property details
 router.get('/', getProperty)
-router.put('/', updateProperty)
+
+// Admin only: Create and update property
+router.post('/', authMiddleware, createProperty)
+router.put('/', authMiddleware, updateProperty)
 
 export default router
