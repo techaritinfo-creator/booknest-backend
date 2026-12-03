@@ -7,6 +7,7 @@ import dotenv from 'dotenv'
 import connectDB from './config/db.js'
 import adminAuthRoutes from './routes/adminAuthRoutes.js'
 import propertyRoutes from './routes/propertyRoutes.js'
+import pricingRoutes from './routes/pricingRoutes.js'
 
 dotenv.config()
 
@@ -34,6 +35,7 @@ app.get('/', (req, res) => {
 // Admin Login Routes
 app.use('/api/admin', adminAuthRoutes)
 app.use('/api/property', propertyRoutes)
+app.use('/api/pricing', pricingRoutes)
 
 // Server
 const PORT = process.env.PORT || 5000
