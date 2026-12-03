@@ -6,10 +6,10 @@ import connectDB from '../config/db.js'
 
 dotenv.config()
 
-// ADMIN DETAILS — YAHAN APNI DETAILS DALO
-const ADMIN_NAME = 'BookNest Admin'
-const ADMIN_EMAIL = 'your-email@example.com'
-const ADMIN_PASSWORD = 'YourStrongPassword123!'
+// ADMIN DETAILS
+const ADMIN_NAME = 'ADMIN'
+const ADMIN_EMAIL = 'Teamarithub@gmail.com'
+const ADMIN_PASSWORD = 'YOUR_NEW_PASSWORD'
 
 const createAdmin = async () => {
   try {
@@ -25,15 +25,15 @@ const createAdmin = async () => {
     }
 
     await Admin.create({
-      // ADMIN DETAILS
-      const ADMIN_NAME = 'ADMIN'
-      const ADMIN_EMAIL = 'Teamarithub@gmail.com'
-      const ADMIN_PASSWORD = 'Techarit@135'
+      name: ADMIN_NAME,
+      email: ADMIN_EMAIL,
+      password: ADMIN_PASSWORD
     })
 
     console.log('Admin account created successfully!')
   } catch (error) {
     console.error('Admin Creation Error:', error.message)
+    process.exitCode = 1
   } finally {
     await mongoose.disconnect()
   }
