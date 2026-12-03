@@ -2,7 +2,23 @@
 import Pricing from '../models/Pricing.js'
 import Property from '../models/Property.js'
 
-// Save or Update Pricing
+const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+
+// Validate person-wise prices
+const validatePrices = (prices, maxOccupancy) => {
+  if (!prices || typeof prices !== 'object') return false
+
+  return Array.from({ length: maxOccupancy }, (_, index) => {
+    const value = prices[index + 1]
+
+    return value !== undefined &&
+      value !== '' &&
+      Number.isFinite(Number(value)) &&
+      Number(value) >= 0
+  }).every(Boolean)
+}
+
+// Save Standard or Peak Pricing
 export const savePricing = async (req, res) => {
   try {
     const { pricingType, planName, startDate, endDate, rates } = req.body
@@ -19,7 +35,7 @@ export const savePricing = async (req, res) => {
     if (!property) {
       return res.status(404).json({
         success: false,
-        message: 'Property not found. Please setup property first.'
+        message: 'Property not found.'
       })
     }
 
@@ -30,31 +46,31 @@ export const savePricing = async (req, res) => {
       })
     }
 
-    const validPersons = rates.every((row, index) => {
-      return Number(row.persons) === index + 1 &&
-        ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
-          .every(day =>
-            row[day] !== '' &&
-            row[day] !== undefined &&
-            Number.isFinite(Number(row[day])) &&
-            Number(row[day]) >= 0
-          )
-    })
+    const validRates = rates.every((row, index) =>
+      Number(row.persons) === index + 1 &&
+      DAYS.every(day =>
+        row[day] !== '' &&
+        row[day] !== undefined &&
+        Number.isFinite(Number(row[day])) &&
+        Number(row[day]) >= 0
+      )
+    )
 
-    if (!validPersons) {
+    if (!validRates) {
       return res.status(400).json({
         success: false,
-        message: 'Please enter valid prices for all person categories.'
+        message: 'Please enter valid prices for all categories.'
       })
     }
 
-    if (pricingType === 'peak') {
-      if (!startDate || !endDate || endDate < startDate) {
-        return res.status(400).json({
-          success: false,
-          message: 'Please provide a valid peak pricing date range.'
-        })
-      }
+    if (
+      pricingType === 'peak' &&
+      (!startDate || !endDate || endDate < startDate)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid peak pricing date range.'
+      })
     }
 
     const pricing = await Pricing.findOneAndUpdate(
@@ -98,22 +114,184 @@ export const savePricing = async (req, res) => {
   }
 }
 
+// Save Bulk Weekday Pricing
+export const saveBulkPricing = async (req, res) => {
+  try {
+    const { startDate, endDate, selectedDays, prices } = req.body
+
+    const property = await Property.findOne()
+
+    if (!property) {
+      return res.status(404).json({
+        success: false,
+        message: 'Property not found.'
+      })
+    }
+
+    if (
+      !startDate ||
+      !endDate ||
+      endDate < startDate ||
+      !Array.isArray(selectedDays) ||
+      selectedDays.length === 0 ||
+      selectedDays.some(day => !DAYS.includes(day))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide valid dates and weekdays.'
+      })
+    }
+
+    if (!validatePrices(prices, property.maxOccupancy)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter valid prices for every person category.'
+      })
+    }
+
+    const bulkRates = Object.fromEntries(
+      Object.entries(prices).map(([person, price]) => [
+        person,
+        Number(price)
+      ])
+    )
+
+    // Same range and weekdays update the existing bulk plan.
+    const pricing = await Pricing.findOneAndUpdate(
+      {
+        propertyId: property._id,
+        pricingType: 'bulk',
+        startDate: new Date(startDate),
+        endDate: new Date(endDate),
+        selectedDays: {
+          $all: selectedDays,
+          $size: selectedDays.length
+        }
+      },
+      {
+        propertyId: property._id,
+        pricingType: 'bulk',
+        planName: 'Bulk Weekday Pricing',
+        startDate: new Date(startDate),
+        endDate: new Date(endDate),
+        selectedDays,
+        prices: bulkRates
+      },
+      {
+        new: true,
+        upsert: true,
+        runValidators: true
+      }
+    )
+
+    res.status(200).json({
+      success: true,
+      message: 'Bulk weekday pricing saved successfully.',
+      data: pricing
+    })
+  } catch (error) {
+    console.error('Bulk Pricing Error:', error)
+
+    res.status(500).json({
+      success: false,
+      message: 'Unable to save bulk pricing.',
+      error: error.message
+    })
+  }
+}
+
+// Save Special Date Pricing
+export const saveSpecialPricing = async (req, res) => {
+  try {
+    const { specialDate, prices } = req.body
+
+    const property = await Property.findOne()
+
+    if (!property) {
+      return res.status(404).json({
+        success: false,
+        message: 'Property not found.'
+      })
+    }
+
+    if (!specialDate) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please select a special date.'
+      })
+    }
+
+    if (!validatePrices(prices, property.maxOccupancy)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter valid prices for every person category.'
+      })
+    }
+
+    const selectedDate = new Date(`${specialDate}T00:00:00.000Z`)
+
+    if (Number.isNaN(selectedDate.getTime())) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid special date.'
+      })
+    }
+
+    const specialRates = Object.fromEntries(
+      Object.entries(prices).map(([person, price]) => [
+        person,
+        Number(price)
+      ])
+    )
+
+    const pricing = await Pricing.findOneAndUpdate(
+      {
+        propertyId: property._id,
+        pricingType: 'special',
+        specialDate: selectedDate
+      },
+      {
+        propertyId: property._id,
+        pricingType: 'special',
+        planName: 'Special Date Pricing',
+        specialDate: selectedDate,
+        prices: specialRates
+      },
+      {
+        new: true,
+        upsert: true,
+        runValidators: true
+      }
+    )
+
+    res.status(200).json({
+      success: true,
+      message: 'Special date pricing saved successfully.',
+      data: pricing
+    })
+  } catch (error) {
+    console.error('Special Pricing Error:', error)
+
+    res.status(500).json({
+      success: false,
+      message: 'Unable to save special pricing.',
+      error: error.message
+    })
+  }
+}
+
 // Get Pricing
 export const getPricing = async (req, res) => {
   try {
     const { pricingType } = req.query
 
-    const filter = {}
+    const allowedTypes = ['standard', 'peak', 'bulk', 'special']
 
-    if (pricingType) {
-      if (!['standard', 'peak'].includes(pricingType)) {
-        return res.status(400).json({
-          success: false,
-          message: 'Invalid pricing type.'
-        })
-      }
-
-      filter.pricingType = pricingType
+    if (pricingType && !allowedTypes.includes(pricingType)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid pricing type.'
+      })
     }
 
     const property = await Property.findOne()
@@ -125,7 +303,11 @@ export const getPricing = async (req, res) => {
       })
     }
 
-    filter.propertyId = property._id
+    const filter = { propertyId: property._id }
+
+    if (pricingType) {
+      filter.pricingType = pricingType
+    }
 
     const pricing = await Pricing.find(filter).sort({ createdAt: 1 })
 
