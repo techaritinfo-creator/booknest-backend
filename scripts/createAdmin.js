@@ -9,7 +9,7 @@ dotenv.config()
 // ADMIN DETAILS
 const ADMIN_NAME = 'ADMIN'
 const ADMIN_EMAIL = 'Teamarithub@gmail.com'
-const ADMIN_PASSWORD = 'YOUR_NEW_PASSWORD'
+const ADMIN_PASSWORD = 'Techarit@135'
 
 const createAdmin = async () => {
   try {
