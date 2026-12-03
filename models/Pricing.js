@@ -1,3 +1,4 @@
+
 import mongoose from 'mongoose'
 
 const pricingSchema = new mongoose.Schema(
@@ -16,7 +17,7 @@ const pricingSchema = new mongoose.Schema(
 
     pricingType: {
       type: String,
-      enum: ['standard', 'peak'],
+      enum: ['standard', 'peak', 'bulk', 'special'],
       required: true
     },
 
@@ -30,21 +31,37 @@ const pricingSchema = new mongoose.Schema(
       default: null
     },
 
+    specialDate: {
+      type: Date,
+      default: null
+    },
+
+    selectedDays: [{
+      type: String,
+      enum: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+    }],
+
     rates: [
       {
         persons: {
           type: Number,
           required: true
         },
-        mon: { type: Number, required: true, min: 0 },
-        tue: { type: Number, required: true, min: 0 },
-        wed: { type: Number, required: true, min: 0 },
-        thu: { type: Number, required: true, min: 0 },
-        fri: { type: Number, required: true, min: 0 },
-        sat: { type: Number, required: true, min: 0 },
-        sun: { type: Number, required: true, min: 0 }
+        mon: { type: Number, default: 0, min: 0 },
+        tue: { type: Number, default: 0, min: 0 },
+        wed: { type: Number, default: 0, min: 0 },
+        thu: { type: Number, default: 0, min: 0 },
+        fri: { type: Number, default: 0, min: 0 },
+        sat: { type: Number, default: 0, min: 0 },
+        sun: { type: Number, default: 0, min: 0 }
       }
-    ]
+    ],
+
+    prices: {
+      type: Map,
+      of: Number,
+      default: {}
+    }
   },
   { timestamps: true }
 )
