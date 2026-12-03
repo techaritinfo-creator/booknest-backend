@@ -157,17 +157,13 @@ export const saveBulkPricing = async (req, res) => {
     )
 
     // Same range and weekdays update the existing bulk plan.
-    const pricing = await Pricing.findOneAndUpdate(
-      {
-        propertyId: property._id,
-        pricingType: 'bulk',
-        startDate: new Date(startDate),
-        endDate: new Date(endDate),
-        selectedDays: {
-          $all: selectedDays,
-          $size: selectedDays.length
-        }
-      },
+  const pricing = await Pricing.findOneAndUpdate(
+  {
+    propertyId: property._id,
+    pricingType: 'bulk',
+    startDate: new Date(startDate),
+    endDate: new Date(endDate)
+  },
       {
         propertyId: property._id,
         pricingType: 'bulk',
