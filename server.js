@@ -6,6 +6,7 @@ import morgan from 'morgan'
 import dotenv from 'dotenv'
 import connectDB from './config/db.js'
 import adminAuthRoutes from './routes/adminAuthRoutes.js'
+import propertyRoutes from './routes/propertyRoutes.js'
 
 dotenv.config()
 
@@ -32,6 +33,7 @@ app.get('/', (req, res) => {
 
 // Admin Login Routes
 app.use('/api/admin', adminAuthRoutes)
+app.use('/api/property', propertyRoutes)
 
 // Server
 const PORT = process.env.PORT || 5000
