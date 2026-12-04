@@ -1,3 +1,4 @@
+
 import mongoose from 'mongoose'
 
 const propertySchema = new mongoose.Schema(
@@ -49,16 +50,25 @@ const propertySchema = new mongoose.Schema(
       trim: true
     },
 
+    // Maximum number of guests
     maxOccupancy: {
       type: Number,
       required: true,
       min: 1
     },
 
-    minOccupancy: {
+    // Number of guests covered by the base price
+    baseOccupancy: {
       type: Number,
       default: 1,
       min: 1
+    },
+
+    // Default farmhouse booking price
+    basePrice: {
+      type: Number,
+      default: 0,
+      min: 0
     },
 
     checkInTime: {
