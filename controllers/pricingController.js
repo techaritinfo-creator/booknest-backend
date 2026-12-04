@@ -142,36 +142,76 @@ export const saveBulkPricing = async (req, res) => {
       })
     }
 
-    if (!validatePrices(prices, property.maxOccupancy)) {
+    // Keep only person categories with an entered price
+    const enteredPrices = Object.entries(prices || {}).filter(
+      ([, price]) => price !== '' && price !== null && price !== undefined
+    )
+
+    if (enteredPrices.length === 0) {
       return res.status(400).json({
         success: false,
-        message: 'Please enter valid prices for every person category.'
+        message: 'Please enter at least one person category price.'
       })
     }
 
+    // Validate only the entered person categories
+    for (const [person, price] of enteredPrices) {
+      const personCount = Number(person)
+      const numericPrice = Number(price)
+
+      if (
+        !Number.isInteger(personCount) ||
+        personCount < 1 ||
+        personCount > property.maxOccupancy ||
+        !Number.isFinite(numericPrice) ||
+        numericPrice < 0
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please enter valid prices for selected person categories.'
+        })
+      }
+    }
+
     const bulkRates = Object.fromEntries(
-      Object.entries(prices).map(([person, price]) => [
+      enteredPrices.map(([person, price]) => [
         person,
         Number(price)
       ])
     )
 
-    // Same range and weekdays update the existing bulk plan.
-  const pricing = await Pricing.findOneAndUpdate(
-  {
-    propertyId: property._id,
-    pricingType: 'bulk',
-    startDate: new Date(startDate),
-    endDate: new Date(endDate)
-  },
+    const query = {
+      propertyId: property._id,
+      pricingType: 'bulk',
+      startDate: new Date(startDate),
+      endDate: new Date(endDate)
+    }
+
+    // Find existing bulk pricing for the same date range
+    const existingPricing = await Pricing.findOne(query)
+
+    // Preserve previously saved person category prices
+    const existingPrices = existingPricing
+      ? Object.fromEntries(existingPricing.prices)
+      : {}
+
+    const mergedPrices = {
+      ...existingPrices,
+      ...bulkRates
+    }
+
+    const pricing = await Pricing.findOneAndUpdate(
+      query,
       {
-        propertyId: property._id,
-        pricingType: 'bulk',
-        planName: 'Bulk Weekday Pricing',
-        startDate: new Date(startDate),
-        endDate: new Date(endDate),
-        selectedDays,
-        prices: bulkRates
+        $set: {
+          propertyId: property._id,
+          pricingType: 'bulk',
+          planName: 'Bulk Weekday Pricing',
+          startDate: new Date(startDate),
+          endDate: new Date(endDate),
+          selectedDays,
+          prices: mergedPrices
+        }
       },
       {
         new: true,
@@ -195,7 +235,6 @@ export const saveBulkPricing = async (req, res) => {
     })
   }
 }
-
 
  // Save Special Date Pricing
 export const saveSpecialPricing = async (req, res) => {
