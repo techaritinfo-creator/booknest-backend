@@ -196,7 +196,8 @@ export const saveBulkPricing = async (req, res) => {
   }
 }
 
-// Save Special Date Pricing
+
+ // Save Special Date Pricing
 export const saveSpecialPricing = async (req, res) => {
   try {
     const { specialDate, prices } = req.body
@@ -217,11 +218,41 @@ export const saveSpecialPricing = async (req, res) => {
       })
     }
 
-    if (!validatePrices(prices, property.maxOccupancy)) {
+    if (!prices || typeof prices !== 'object' || Array.isArray(prices)) {
       return res.status(400).json({
         success: false,
-        message: 'Please enter valid prices for every person category.'
+        message: 'Please provide valid prices.'
       })
+    }
+
+    // Validate only the person categories being updated.
+    const entries = Object.entries(prices)
+
+    if (!entries.length) {
+      return res.status(400).json({
+        success: false,
+        message: 'No person category prices provided.'
+      })
+    }
+
+    for (const [person, price] of entries) {
+      const personNumber = Number(person)
+
+      if (
+        !Number.isInteger(personNumber) ||
+        personNumber < 1 ||
+        personNumber > property.maxOccupancy ||
+        price === '' ||
+        price === null ||
+        price === undefined ||
+        !Number.isFinite(Number(price)) ||
+        Number(price) < 0
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: `Invalid price for ${person} person category.`
+        })
+      }
     }
 
     const selectedDate = new Date(`${specialDate}T00:00:00.000Z`)
@@ -233,12 +264,24 @@ export const saveSpecialPricing = async (req, res) => {
       })
     }
 
-    const specialRates = Object.fromEntries(
-      Object.entries(prices).map(([person, price]) => [
-        person,
-        Number(price)
-      ])
-    )
+    // Preserve existing person category prices.
+    const existingPricing = await Pricing.findOne({
+      propertyId: property._id,
+      pricingType: 'special',
+      specialDate: selectedDate
+    })
+
+    const mergedPrices = {
+      ...(existingPricing?.prices
+        ? Object.fromEntries(existingPricing.prices)
+        : {}),
+      ...Object.fromEntries(
+        entries.map(([person, price]) => [
+          person,
+          Number(price)
+        ])
+      )
+    }
 
     const pricing = await Pricing.findOneAndUpdate(
       {
@@ -251,7 +294,7 @@ export const saveSpecialPricing = async (req, res) => {
         pricingType: 'special',
         planName: 'Special Date Pricing',
         specialDate: selectedDate,
-        prices: specialRates
+        prices: mergedPrices
       },
       {
         new: true,
