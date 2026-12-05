@@ -7,6 +7,43 @@ const bookingSchema = new mongoose.Schema(
       unique: true,
       default: () => `BN${Date.now()}`
     },
+    propertyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Property',
+      required: true
+    },
+    
+    razorpayOrderId: {
+      type: String,
+      unique: true,
+      sparse: true
+    },
+    
+    razorpayPaymentId: {
+      type: String,
+      default: ''
+    },
+    
+    razorpaySignature: {
+      type: String,
+      default: ''
+    },
+    
+    paymentMethod: {
+      type: String,
+      default: 'razorpay'
+    },
+    
+    currency: {
+      type: String,
+      default: 'INR'
+    },
+    
+    holdExpiresAt: {
+      type: Date,
+      default: null,
+      index: true
+    },
 
     guest: {
       name: { type: String, required: true, trim: true },
