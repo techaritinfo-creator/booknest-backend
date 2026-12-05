@@ -21,6 +21,30 @@ export const getAllItems = async (req, res) => {
   }
 }
 
+// GET ACTIVE FOOD PACKAGES (Public Booking Form)
+export const getActiveItems = async (req, res) => {
+  try {
+    const items = await AdditionalItem.find({
+      type: 'meal',
+      active: true
+    }).sort({ createdAt: -1 })
+
+    return res.status(200).json({
+      success: true,
+      count: items.length,
+      data: items
+    })
+  } catch (error) {
+    console.error('Get Active Food Packages Error:', error)
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to fetch active food packages.'
+    })
+  }
+}
+
+
 // CREATE ITEM
 export const createItem = async (req, res) => {
   try {
