@@ -23,6 +23,27 @@ const bookingSchema = new mongoose.Schema(
       type: Date,
       required: true
     },
+    dailyPricing: [
+  {
+    date: {
+      type: Date,
+      required: true
+    },
+    persons: {
+      type: Number,
+      required: true
+    },
+    amount: {
+      type: Number,
+      required: true
+    },
+    pricingType: {
+      type: String,
+      enum: ['standard', 'bulk', 'special', 'peak'],
+      required: true
+    }
+  }
+],
 
     adults: {
       type: Number,
