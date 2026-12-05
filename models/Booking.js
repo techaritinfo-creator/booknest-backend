@@ -48,7 +48,10 @@ const bookingSchema = new mongoose.Schema(
     guest: {
       name: { type: String, required: true, trim: true },
       email: { type: String, required: true, lowercase: true, trim: true },
-      phone: { type: String, required: true, trim: true }
+      phone: { type: String, required: true, trim: true },
+      address: { type: String, default: ''},
+      city: { type: String, default: ''},
+      country: { type: String, default: 'India'}
     },
 
     checkIn: {
