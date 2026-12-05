@@ -102,12 +102,28 @@ const bookingSchema = new mongoose.Schema(
     },
 
     selectedMeals: [
-      {
-        name: String,
-        quantity: { type: Number, default: 1 },
-        price: { type: Number, default: 0 }
-      }
-    ],
+  {
+    itemId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'AdditionalItem',
+      required: true
+    },
+    name: {
+      type: String,
+      required: true
+    },
+    quantity: {
+      type: Number,
+      required: true,
+      min: 1
+    },
+    price: {
+      type: Number,
+      required: true,
+      min: 0
+    }
+  }
+],
 
     specialRequests: {
       type: String,
