@@ -130,12 +130,6 @@ const calculateFoodTotal = async selectedMeals => {
   }
 }
 
-// Calculate active taxes day-wise
-const calculateTaxes = (dailyPricing, foodTotal, nights) => {
-  const activeTaxes = arguments
-  return activeTaxes
-}
-
 // Calculate Booking Price
 export const createBooking = async (req, res) => {
   try {
