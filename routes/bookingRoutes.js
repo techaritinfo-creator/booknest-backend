@@ -1,10 +1,11 @@
 import express from 'express'
 import authMiddleware from '../middleware/authMiddleware.js'
-import { getAllBookings } from '../controllers/bookingController.js'
+import {getAllBookings,createBooking} from '../controllers/bookingController.js'
 
 const router = express.Router()
 
 // Get all bookings (Admin)
 router.get('/', authMiddleware, getAllBookings)
+router.post('/calculate-price', createBooking)
 
 export default router
