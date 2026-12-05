@@ -9,20 +9,26 @@ const taxSchema = new mongoose.Schema(
       trim: true
     },
 
-    percentage: {
-      type: Number,
-      required: true,
-      min: 0,
-      max: 100
-    },
-
     description: {
       type: String,
       default: '',
       trim: true
     },
 
-    isActive: {
+    value: {
+      type: Number,
+      required: true,
+      min: 0
+    },
+
+    unit: {
+      type: String,
+      enum: ['Percentage', 'Fixed Amount'],
+      default: 'Percentage',
+      required: true
+    },
+
+    active: {
       type: Boolean,
       default: true
     }
