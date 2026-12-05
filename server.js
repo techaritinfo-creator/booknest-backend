@@ -12,6 +12,7 @@ import availabilityRoutes from './routes/availabilityRoutes.js'
 import bookingRoutes from './routes/bookingRoutes.js'
 import paymentSettingsRoutes from './routes/paymentSettingsRoutes.js'
 import taxRoutes from './routes/taxRoutes.js'
+import additionalItemRoutes from './routes/additionalItemRoutes.js'
 
 dotenv.config()
 
@@ -44,6 +45,7 @@ app.use('/api/availability', availabilityRoutes)
 app.use('/api/bookings', bookingRoutes)
 app.use('/api/payment-settings', paymentSettingsRoutes)
 app.use('/api/taxes', taxRoutes)
+app.use('/api/additional-items', additionalItemRoutes)
 
 // Server
 const PORT = process.env.PORT || 5000
