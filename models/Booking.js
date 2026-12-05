@@ -132,7 +132,7 @@ const bookingSchema = new mongoose.Schema(
 
     paymentStatus: {
       type: String,
-      enum: ['Pending', 'Paid', 'Partially Paid', 'Failed', 'Refunded'],
+      enum: ['Pending', 'Processing', 'Paid', 'Partially Paid', 'Failed', 'Refunded'],
       default: 'Pending'
     },
 
