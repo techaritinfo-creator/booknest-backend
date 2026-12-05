@@ -46,15 +46,16 @@ export const savePricing = async (req, res) => {
       })
     }
 
-    const validRates = rates.every((row, index) =>
-      Number(row.persons) === index + 1 &&
-      DAYS.every(day =>
-        row[day] !== '' &&
-        row[day] !== undefined &&
-        Number.isFinite(Number(row[day])) &&
-        Number(row[day]) >= 0
-      )
+   const validRates = rates.every((row, index) =>
+    Number(row.persons) === index + 1 &&
+    DAYS.every(day =>
+      row[day] !== '' &&
+      row[day] !== undefined &&
+      row[day] !== null &&
+      Number.isFinite(Number(row[day])) &&
+      Number(row[day]) > 0
     )
+  )
 
     if (!validRates) {
       return res.status(400).json({
