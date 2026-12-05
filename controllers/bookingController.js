@@ -1,36 +1,20 @@
+
 import Booking from '../models/Booking.js'
 import Pricing from '../models/Pricing.js'
 import Property from '../models/Property.js'
 
-// Get saved price for a person category
-const getPriceFromRecord = (record, persons, day) => {
-  if (record.pricingType === 'standard' || record.pricingType === 'peak') {
-    const rate = record.rates?.find(
-      row => Number(row.persons) === Number(persons)
-    )
-
-    return Number(rate?.[day] || 0)
-  }
-
-  const prices = record.prices
-
-  if (prices instanceof Map) {
-    return Number(prices.get(String(persons)) || 0)
-  }
-
-  return Number(prices?.[String(persons)] || 0)
-}
-
-// Calculate daily farmhouse pricing
+// Calculate booking price from final calendar prices
 const calculateDailyPricing = async (
   propertyId,
   checkIn,
   checkOut,
   persons
 ) => {
-  const pricingRecords = await Pricing.find({ propertyId })
+  const pricing = await Pricing.findOne({ propertyId })
 
-  const dailyPricing = []
+  if (!pricing) {
+    throw new Error('Pricing has not been configured yet.')
+  }
 
   const startDate = new Date(`${checkIn}T00:00:00.000Z`)
   const endDate = new Date(`${checkOut}T00:00:00.000Z`)
@@ -38,79 +22,48 @@ const calculateDailyPricing = async (
   if (
     Number.isNaN(startDate.getTime()) ||
     Number.isNaN(endDate.getTime()) ||
+    startDate.toISOString().slice(0, 10) !== checkIn ||
+    endDate.toISOString().slice(0, 10) !== checkOut ||
     startDate >= endDate
   ) {
     throw new Error('Please select valid check-in and check-out dates.')
   }
 
-  const dayNames = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+  const dailyPricing = []
 
   for (
-    let currentDate = new Date(startDate);
-    currentDate < endDate;
-    currentDate.setUTCDate(currentDate.getUTCDate() + 1)
+    let date = new Date(startDate);
+    date < endDate;
+    date.setUTCDate(date.getUTCDate() + 1)
   ) {
-    const dateKey = currentDate.toISOString().slice(0, 10)
-    const day = dayNames[currentDate.getUTCDay()]
+    const dateKey = date.toISOString().slice(0, 10)
 
-    const matchingRecords = pricingRecords.filter(record => {
-      if (record.pricingType === 'special') {
-        return (
-          record.specialDate &&
-          new Date(record.specialDate).toISOString().slice(0, 10) === dateKey
-        )
-      }
+    const calendarEntry = pricing.calendarPrices.find(
+      item => item.date === dateKey
+    )
 
-      if (!record.startDate || !record.endDate) return false
+    const savedRate = calendarEntry?.rates.find(
+      rate => Number(rate.persons) === Number(persons)
+    )
 
-      const start = new Date(record.startDate).toISOString().slice(0, 10)
-      const end = new Date(record.endDate).toISOString().slice(0, 10)
-
-      if (dateKey < start || dateKey > end) return false
-
-      if (record.pricingType === 'bulk') {
-        return record.selectedDays?.includes(day)
-      }
-
-      return true
-    })
-
-    const priority = ['special', 'peak', 'bulk', 'standard']
-
-    let selectedRecord = null
-    let amount = 0
-
-    for (const type of priority) {
-      const record = matchingRecords
-        .filter(item => item.pricingType === type)
-        .sort((a, b) => b.updatedAt - a.updatedAt)
-        .find(item => getPriceFromRecord(item, persons, day) > 0)
-
-      if (record) {
-        selectedRecord = record
-        amount = getPriceFromRecord(record, persons, day)
-        break
-      }
-    }
-
-    if (!selectedRecord || amount <= 0) {
+    if (!savedRate || Number(savedRate.amount) <= 0) {
       throw new Error(
-        `Pricing not available for ${dateKey} for ${persons} persons. Please contact us.`
+        `Price not available for ${dateKey} for ${persons} persons. Please contact us.`
       )
     }
 
     dailyPricing.push({
       date: new Date(`${dateKey}T00:00:00.000Z`),
       persons: Number(persons),
-      amount,
-      pricingType: selectedRecord.pricingType
+      amount: Number(savedRate.amount),
+      pricingType: savedRate.pricingType
     })
   }
 
   return dailyPricing
 }
 
-// Create New Booking
+// Calculate Booking Price
 export const createBooking = async (req, res) => {
   try {
     const {
@@ -120,15 +73,28 @@ export const createBooking = async (req, res) => {
       checkIn,
       checkOut,
       adults,
-      children,
-      selectedMeals,
-      specialRequests
+      children
     } = req.body
 
     if (!guestName || !guestEmail || !guestPhone || !checkIn || !checkOut) {
       return res.status(400).json({
         success: false,
         message: 'Please provide all required booking details.'
+      })
+    }
+
+    const adultCount = Number(adults)
+    const childCount = Number(children || 0)
+
+    if (
+      !Number.isInteger(adultCount) ||
+      !Number.isInteger(childCount) ||
+      adultCount < 1 ||
+      childCount < 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide valid guest counts.'
       })
     }
 
@@ -141,12 +107,9 @@ export const createBooking = async (req, res) => {
       })
     }
 
-    const totalPersons = Number(adults || 0) + Number(children || 0)
+    const totalPersons = adultCount + childCount
 
-    if (
-      totalPersons < 1 ||
-      totalPersons > property.maxOccupancy
-    ) {
+    if (totalPersons > property.maxOccupancy) {
       return res.status(400).json({
         success: false,
         message: `Maximum occupancy is ${property.maxOccupancy} persons.`
@@ -165,7 +128,7 @@ export const createBooking = async (req, res) => {
       0
     )
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: 'Pricing calculated successfully.',
       data: {
@@ -174,21 +137,20 @@ export const createBooking = async (req, res) => {
         totalPersons
       }
     })
-
   } catch (error) {
-    console.error('Create Booking Error:', error)
+    console.error('Booking Price Calculation Error:', error)
 
-    res.status(400).json({
+    return res.status(400).json({
       success: false,
       message: error.message || 'Failed to calculate booking pricing.'
     })
   }
 }
+
 // Get all bookings for Admin
 export const getAllBookings = async (req, res) => {
   try {
-    const bookings = await Booking.find()
-      .sort({ createdAt: -1 })
+    const bookings = await Booking.find().sort({ createdAt: -1 })
 
     res.status(200).json({
       success: true,
