@@ -2,6 +2,7 @@ import express from 'express'
 
 import {
   getAvailability,
+  checkBookingAvailability,
   blockDates,
   unblockDates
 } from '../controllers/availabilityController.js'
@@ -15,6 +16,8 @@ router.get('/', getAvailability)
 
 // Block dates (Admin only)
 router.post('/block', authMiddleware, blockDates)
+// Customer booking availability check
+router.post('/check', checkBookingAvailability)
 
 // Unblock dates (Admin only)
 router.post('/unblock', authMiddleware, unblockDates)
