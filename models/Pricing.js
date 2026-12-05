@@ -31,7 +31,7 @@ const calendarRateSchema = new mongoose.Schema(
     },
     pricingType: {
       type: String,
-      enum: ['standard', 'peak', 'bulk', 'special'],
+      enum: ['standard', 'bulk', 'special'],
       required: true
     }
   },
@@ -65,27 +65,6 @@ const pricingSchema = new mongoose.Schema(
       type: [rateSchema],
       default: []
     },
-
-    peakRates: [
-      {
-        planName: {
-          type: String,
-          default: 'Peak Season Pricing'
-        },
-        startDate: {
-          type: String,
-          required: true
-        },
-        endDate: {
-          type: String,
-          required: true
-        },
-        rates: {
-          type: [rateSchema],
-          default: []
-        }
-      }
-    ],
 
     calendarPrices: {
       type: [calendarDateSchema],
