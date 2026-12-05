@@ -83,10 +83,11 @@ export const updateProperty = async (req, res) => {
     )
 
     const basePricingChanged =
-      oldBaseOccupancy !== newBaseOccupancy ||
-      oldBasePrice !== newBasePrice
+    oldBaseOccupancy !== newBaseOccupancy ||
+    oldBasePrice !== newBasePrice
 
-    if (basePricingChanged) {
+    // Always synchronize base prices with the calendar
+    {
       let pricing = await Pricing.findOne({
         propertyId: property._id
       })
@@ -193,9 +194,7 @@ export const updateProperty = async (req, res) => {
 
     res.status(200).json({
       success: true,
-      message: basePricingChanged
-        ? 'Property updated and calendar base prices synchronized successfully.'
-        : 'Property updated successfully.',
+      message: 'Property updated and calendar base prices synchronized successfully.',
       data: property
     })
   } catch (error) {
