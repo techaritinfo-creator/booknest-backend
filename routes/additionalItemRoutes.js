@@ -3,6 +3,7 @@ import express from 'express'
 
 import {
   getAllItems,
+  getActiveItems,
   createItem,
   updateItem,
   deleteItem
@@ -12,16 +13,19 @@ import authMiddleware from '../middleware/authMiddleware.js'
 
 const router = express.Router()
 
-// Get all items
+// Public: Active food packages for booking form
+router.get('/active', getActiveItems)
+
+// Admin: Get all items
 router.get('/', authMiddleware, getAllItems)
 
-// Create item
+// Admin: Create item
 router.post('/', authMiddleware, createItem)
 
-// Update item
+// Admin: Update item
 router.put('/:id', authMiddleware, updateItem)
 
-// Delete item
+// Admin: Delete item
 router.delete('/:id', authMiddleware, deleteItem)
 
 export default router
