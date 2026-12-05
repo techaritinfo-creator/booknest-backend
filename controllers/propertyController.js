@@ -1,3 +1,37 @@
+import Property from '../models/Property.js'
+import Pricing from '../models/Pricing.js'
+
+
+
+// Create Property
+export const createProperty = async (req, res) => {
+  try {
+    const existingProperty = await Property.findOne()
+
+    if (existingProperty) {
+      return res.status(400).json({
+        success: false,
+        message: 'Property already exists.'
+      })
+    }
+
+    const property = await Property.create(req.body)
+
+    res.status(201).json({
+      success: true,
+      message: 'Property created successfully.',
+      data: property
+    })
+  } catch (error) {
+    console.error('Create Property Error:', error)
+
+    res.status(500).json({
+      success: false,
+      message: error.message
+    })
+  }
+}
+
 // Update Property
 export const updateProperty = async (req, res) => {
   try {
