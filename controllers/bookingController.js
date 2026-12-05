@@ -2,6 +2,8 @@
 import Booking from '../models/Booking.js'
 import Pricing from '../models/Pricing.js'
 import Property from '../models/Property.js'
+import AdditionalItem from '../models/AdditionalItem.js'
+import Tax from '../models/Tax.js'
 
 // Calculate booking price from final calendar prices
 const calculateDailyPricing = async (
@@ -63,6 +65,77 @@ const calculateDailyPricing = async (
   return dailyPricing
 }
 
+// Calculate food packages using actual database prices
+const calculateFoodTotal = async selectedMeals => {
+  if (!Array.isArray(selectedMeals)) {
+    throw new Error('Invalid food package selection.')
+  }
+
+  if (selectedMeals.length === 0) {
+    return {
+      selectedMeals: [],
+      foodTotal: 0
+    }
+  }
+
+  const itemIds = selectedMeals.map(item => item.itemId)
+
+  if (
+    itemIds.some(id => !id) ||
+    new Set(itemIds.map(String)).size !== itemIds.length
+  ) {
+    throw new Error('Invalid or duplicate food package selection.')
+  }
+
+  const items = await AdditionalItem.find({
+    _id: { $in: itemIds },
+    type: 'meal',
+    active: true
+  })
+
+  if (items.length !== selectedMeals.length) {
+    throw new Error('One or more selected food packages are unavailable.')
+  }
+
+  const selectedMealDetails = selectedMeals.map(selection => {
+    const item = items.find(
+      dbItem => dbItem._id.toString() === String(selection.itemId)
+    )
+
+    const quantity = Number(selection.quantity)
+
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      throw new Error('Please provide a valid food package quantity.')
+    }
+
+    const price = Number(item.price)
+
+    return {
+      itemId: item._id,
+      name: item.name,
+      quantity,
+      price,
+      total: price * quantity
+    }
+  })
+
+  const foodTotal = selectedMealDetails.reduce(
+    (total, item) => total + item.total,
+    0
+  )
+
+  return {
+    selectedMeals: selectedMealDetails,
+    foodTotal
+  }
+}
+
+// Calculate active taxes day-wise
+const calculateTaxes = (dailyPricing, foodTotal, nights) => {
+  const activeTaxes = arguments
+  return activeTaxes
+}
+
 // Calculate Booking Price
 export const createBooking = async (req, res) => {
   try {
@@ -73,7 +146,8 @@ export const createBooking = async (req, res) => {
       checkIn,
       checkOut,
       adults,
-      children
+      children,
+      selectedMeals = []
     } = req.body
 
     if (!guestName || !guestEmail || !guestPhone || !checkIn || !checkOut) {
@@ -123,18 +197,99 @@ export const createBooking = async (req, res) => {
       totalPersons
     )
 
+    const nights = dailyPricing.length
+
+    // Farmhouse total
     const baseAmount = dailyPricing.reduce(
       (total, item) => total + item.amount,
       0
     )
 
+    // Food total
+    const foodResult = await calculateFoodTotal(selectedMeals)
+
+    // Fetch active taxes
+    const activeTaxes = await Tax.find({ active: true })
+
+    // Allocate one-time food charge evenly across nights
+    const dailyFoodAmount = foodResult.foodTotal / nights
+
+    let totalTax = 0
+
+    const dailyBreakdown = dailyPricing.map(day => {
+      const dailySubtotal = day.amount + dailyFoodAmount
+
+      const dailyTaxes = activeTaxes.map(tax => {
+        const taxValue = Number(tax.value)
+
+        const amount = tax.unit === 'Percentage'
+          ? dailySubtotal * taxValue / 100
+          : taxValue
+
+        return {
+          taxId: tax._id,
+          name: tax.name,
+          unit: tax.unit,
+          value: taxValue,
+          amount: Number(amount.toFixed(2))
+        }
+      })
+
+      const dailyTaxTotal = dailyTaxes.reduce(
+        (sum, tax) => sum + tax.amount,
+        0
+      )
+
+      totalTax += dailyTaxTotal
+
+      return {
+        date: day.date,
+        farmhouseAmount: day.amount,
+        foodAmount: Number(dailyFoodAmount.toFixed(2)),
+        subtotal: Number(dailySubtotal.toFixed(2)),
+        taxes: dailyTaxes,
+        taxAmount: Number(dailyTaxTotal.toFixed(2)),
+        total: Number((dailySubtotal + dailyTaxTotal).toFixed(2))
+      }
+    })
+
+    const subtotal = baseAmount + foodResult.foodTotal
+    const taxAmount = Number(totalTax.toFixed(2))
+    const grandTotal = Number((subtotal + taxAmount).toFixed(2))
+
     return res.status(200).json({
       success: true,
-      message: 'Pricing calculated successfully.',
+      message: 'Booking pricing calculated successfully.',
       data: {
         dailyPricing,
+        dailyBreakdown,
+        selectedMeals: foodResult.selectedMeals,
+        totalPersons,
+        nights,
         baseAmount,
-        totalPersons
+        foodTotal: foodResult.foodTotal,
+        subtotal: Number(subtotal.toFixed(2)),
+        taxBreakdown: activeTaxes.map(tax => {
+          const amount = dailyBreakdown.reduce(
+            (sum, day) => {
+              const matchingTax = day.taxes.find(
+                item => item.taxId.toString() === tax._id.toString()
+              )
+              return sum + (matchingTax?.amount || 0)
+            },
+            0
+          )
+
+          return {
+            taxId: tax._id,
+            name: tax.name,
+            unit: tax.unit,
+            value: tax.value,
+            amount: Number(amount.toFixed(2))
+          }
+        }),
+        taxAmount,
+        grandTotal
       }
     })
   } catch (error) {
