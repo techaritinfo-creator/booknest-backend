@@ -205,51 +205,40 @@ export const createBooking = async (req, res) => {
     // Fetch active taxes
     const activeTaxes = await Tax.find({ active: true })
 
-    // Allocate one-time food charge evenly across nights
-    const dailyFoodAmount = foodResult.foodTotal / nights
+   // Final subtotal: Farmhouse + Food
+const subtotal = baseAmount + foodResult.foodTotal
 
-    let totalTax = 0
+// Calculate all taxes on final booking subtotal
+const taxBreakdown = activeTaxes.map(tax => {
+  const taxValue = Number(tax.value)
 
-    const dailyBreakdown = dailyPricing.map(day => {
-      const dailySubtotal = day.amount + dailyFoodAmount
+  const amount = tax.unit === 'Percentage'
+    ? subtotal * taxValue / 100
+    : taxValue * nights
 
-      const dailyTaxes = activeTaxes.map(tax => {
-        const taxValue = Number(tax.value)
+  return {
+    taxId: tax._id,
+    name: tax.name,
+    unit: tax.unit,
+    value: taxValue,
+    amount: Number(amount.toFixed(2))
+  }
+})
 
-        const amount = tax.unit === 'Percentage'
-          ? dailySubtotal * taxValue / 100
-          : taxValue
+// Total of all taxes
+const taxAmount = Number(
+  taxBreakdown.reduce((sum, tax) => sum + tax.amount, 0).toFixed(2)
+)
 
-        return {
-          taxId: tax._id,
-          name: tax.name,
-          unit: tax.unit,
-          value: taxValue,
-          amount: Number(amount.toFixed(2))
-        }
-      })
+// Final booking amount
+const grandTotal = Number((subtotal + taxAmount).toFixed(2))
 
-      const dailyTaxTotal = dailyTaxes.reduce(
-        (sum, tax) => sum + tax.amount,
-        0
-      )
-
-      totalTax += dailyTaxTotal
-
-      return {
-        date: day.date,
-        farmhouseAmount: day.amount,
-        foodAmount: Number(dailyFoodAmount.toFixed(2)),
-        subtotal: Number(dailySubtotal.toFixed(2)),
-        taxes: dailyTaxes,
-        taxAmount: Number(dailyTaxTotal.toFixed(2)),
-        total: Number((dailySubtotal + dailyTaxTotal).toFixed(2))
-      }
-    })
-
-    const subtotal = baseAmount + foodResult.foodTotal
-    const taxAmount = Number(totalTax.toFixed(2))
-    const grandTotal = Number((subtotal + taxAmount).toFixed(2))
+// Keep daily pricing details without daily tax calculation
+const dailyBreakdown = dailyPricing.map(day => ({
+  date: day.date,
+  farmhouseAmount: day.amount,
+  total: day.amount
+}))
 
     return res.status(200).json({
       success: true,
