@@ -107,7 +107,7 @@ export const createBooking = async (req, res) => {
       })
     }
 
-    const totalPersons = adultCount + childCount
+    const totalPersons = adultCount
 
     if (totalPersons > property.maxOccupancy) {
       return res.status(400).json({
