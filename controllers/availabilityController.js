@@ -202,3 +202,80 @@ export const unblockDates = async (req, res) => {
     })
   }
 }
+// Check Availability for Customer Booking
+export const checkBookingAvailability = async (req, res) => {
+  try {
+    const { checkIn, checkOut } = req.body
+
+    if (!checkIn || !checkOut || checkOut <= checkIn) {
+      return res.status(400).json({
+        success: false,
+        available: false,
+        message: 'Please select valid check-in and check-out dates.'
+      })
+    }
+
+    const start = new Date(`${checkIn}T00:00:00.000Z`)
+    const end = new Date(`${checkOut}T00:00:00.000Z`)
+
+    if (
+      Number.isNaN(start.getTime()) ||
+      Number.isNaN(end.getTime()) ||
+      start.toISOString().slice(0, 10) !== checkIn ||
+      end.toISOString().slice(0, 10) !== checkOut
+    ) {
+      return res.status(400).json({
+        success: false,
+        available: false,
+        message: 'Invalid booking dates.'
+      })
+    }
+
+    const property = await Property.findOne({ isActive: true })
+
+    if (!property) {
+      return res.status(404).json({
+        success: false,
+        available: false,
+        message: 'Property not found.'
+      })
+    }
+
+    const [blockedDate, overlappingBooking] = await Promise.all([
+      Availability.findOne({
+        propertyId: property._id,
+        date: { $gte: start, $lt: end },
+        status: 'blocked'
+      }),
+
+      Booking.findOne({
+        checkIn: { $lt: end },
+        checkOut: { $gt: start },
+        bookingStatus: { $in: ['Confirmed', 'Completed'] }
+      })
+    ])
+
+    if (blockedDate || overlappingBooking) {
+      return res.status(200).json({
+        success: true,
+        available: false,
+        message: 'Sorry, the farmhouse is not available for the selected dates.'
+      })
+    }
+
+    return res.status(200).json({
+      success: true,
+      available: true,
+      message: 'Booking available for selected dates.'
+    })
+
+  } catch (error) {
+    console.error('Check Booking Availability Error:', error)
+
+    return res.status(500).json({
+      success: false,
+      available: false,
+      message: 'Unable to check availability.'
+    })
+  }
+}
