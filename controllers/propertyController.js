@@ -1,7 +1,6 @@
+
 import Property from '../models/Property.js'
 import Pricing from '../models/Pricing.js'
-
-
 
 // Create Property
 export const createProperty = async (req, res) => {
@@ -24,6 +23,25 @@ export const createProperty = async (req, res) => {
     })
   } catch (error) {
     console.error('Create Property Error:', error)
+
+    res.status(500).json({
+      success: false,
+      message: error.message
+    })
+  }
+}
+
+// Get Property
+export const getProperty = async (req, res) => {
+  try {
+    const property = await Property.findOne()
+
+    res.status(200).json({
+      success: true,
+      data: property
+    })
+  } catch (error) {
+    console.error('Get Property Error:', error)
 
     res.status(500).json({
       success: false,
@@ -165,6 +183,12 @@ export const updateProperty = async (req, res) => {
       }
 
       await pricing.save()
+
+      console.log('BASE PRICE SYNCED:', {
+        baseOccupancy: newBaseOccupancy,
+        basePrice: newBasePrice,
+        calendarDates: pricing.calendarPrices.length
+      })
     }
 
     res.status(200).json({
