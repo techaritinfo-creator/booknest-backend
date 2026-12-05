@@ -24,33 +24,44 @@ export const getAllTaxes = async (req, res) => {
 // Create Tax
 export const createTax = async (req, res) => {
   try {
-    const { name, percentage, description, isActive } = req.body
+    const { name, description, value, unit, active } = req.body
 
-    if (!name || percentage === undefined || percentage === '') {
+    if (!name || !name.trim()) {
       return res.status(400).json({
         success: false,
-        message: 'Tax name and percentage are required.'
+        message: 'Tax name is required.'
       })
     }
 
-    const taxPercentage = Number(percentage)
+    const taxValue = Number(value)
 
-    if (
-      !Number.isFinite(taxPercentage) ||
-      taxPercentage < 0 ||
-      taxPercentage > 100
-    ) {
+    if (value === undefined || value === '' || !Number.isFinite(taxValue) || taxValue < 0) {
       return res.status(400).json({
         success: false,
-        message: 'Tax percentage must be between 0 and 100.'
+        message: 'Please enter a valid tax value.'
+      })
+    }
+
+    if (!['Percentage', 'Fixed Amount'].includes(unit)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid tax unit.'
+      })
+    }
+
+    if (unit === 'Percentage' && taxValue > 100) {
+      return res.status(400).json({
+        success: false,
+        message: 'Percentage tax cannot exceed 100.'
       })
     }
 
     const tax = await Tax.create({
       name: name.trim(),
-      percentage: taxPercentage,
       description: description || '',
-      isActive: isActive ?? true
+      value: taxValue,
+      unit,
+      active: active ?? true
     })
 
     return res.status(201).json({
@@ -71,43 +82,69 @@ export const createTax = async (req, res) => {
 // Update Tax
 export const updateTax = async (req, res) => {
   try {
-    const { name, percentage, description, isActive } = req.body
+    const { name, description, value, unit, active } = req.body
 
     const updateData = {}
 
     if (name !== undefined) {
-      if (typeof name !== 'string' || !name.trim()) {
+      if (!name.trim()) {
         return res.status(400).json({
           success: false,
-          message: 'Tax name cannot be empty.'
+          message: 'Tax name is required.'
         })
       }
       updateData.name = name.trim()
-    }
-
-    if (percentage !== undefined) {
-      const taxPercentage = Number(percentage)
-
-      if (
-        !Number.isFinite(taxPercentage) ||
-        taxPercentage < 0 ||
-        taxPercentage > 100
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: 'Tax percentage must be between 0 and 100.'
-        })
-      }
-
-      updateData.percentage = taxPercentage
     }
 
     if (description !== undefined) {
       updateData.description = description
     }
 
-    if (isActive !== undefined) {
-      updateData.isActive = Boolean(isActive)
+    if (value !== undefined) {
+      const taxValue = Number(value)
+
+      if (!Number.isFinite(taxValue) || taxValue < 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please enter a valid tax value.'
+        })
+      }
+
+      updateData.value = taxValue
+    }
+
+    if (unit !== undefined) {
+      if (!['Percentage', 'Fixed Amount'].includes(unit)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid tax unit.'
+        })
+      }
+      updateData.unit = unit
+    }
+
+    if (active !== undefined) {
+      updateData.active = active
+    }
+
+    // Validate percentage against the effective unit and value
+    const existingTax = await Tax.findById(req.params.id)
+
+    if (!existingTax) {
+      return res.status(404).json({
+        success: false,
+        message: 'Tax not found.'
+      })
+    }
+
+    const finalUnit = updateData.unit ?? existingTax.unit
+    const finalValue = updateData.value ?? existingTax.value
+
+    if (finalUnit === 'Percentage' && finalValue > 100) {
+      return res.status(400).json({
+        success: false,
+        message: 'Percentage tax cannot exceed 100.'
+      })
     }
 
     const tax = await Tax.findByIdAndUpdate(
@@ -115,13 +152,6 @@ export const updateTax = async (req, res) => {
       { $set: updateData },
       { new: true, runValidators: true }
     )
-
-    if (!tax) {
-      return res.status(404).json({
-        success: false,
-        message: 'Tax not found.'
-      })
-    }
 
     return res.status(200).json({
       success: true,
