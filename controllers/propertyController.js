@@ -1,51 +1,3 @@
-
-import Property from '../models/Property.js'
-import Pricing from '../models/Pricing.js'
-
-// Create Property
-export const createProperty = async (req, res) => {
-  try {
-    const existingProperty = await Property.findOne()
-
-    if (existingProperty) {
-      return res.status(400).json({
-        success: false,
-        message: 'Property already exists. Please update the existing property.'
-      })
-    }
-
-    const property = await Property.create(req.body)
-
-    res.status(201).json({
-      success: true,
-      message: 'Property created successfully',
-      data: property
-    })
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    })
-  }
-}
-
-// Get Property
-export const getProperty = async (req, res) => {
-  try {
-    const property = await Property.findOne()
-
-    res.status(200).json({
-      success: true,
-      data: property
-    })
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    })
-  }
-}
-
 // Update Property
 export const updateProperty = async (req, res) => {
   try {
@@ -69,10 +21,6 @@ export const updateProperty = async (req, res) => {
       req.body.basePrice ?? oldBasePrice
     )
 
-    const basePricingChanged =
-      oldBaseOccupancy !== newBaseOccupancy ||
-      oldBasePrice !== newBasePrice
-
     const property = await Property.findByIdAndUpdate(
       existingProperty._id,
       req.body,
@@ -82,33 +30,119 @@ export const updateProperty = async (req, res) => {
       }
     )
 
-    // Reset old date-wise prices within the new Base Occupancy.
-    // Prices above Base Occupancy remain unchanged.
+    const basePricingChanged =
+      oldBaseOccupancy !== newBaseOccupancy ||
+      oldBasePrice !== newBasePrice
+
     if (basePricingChanged) {
-      const pricingRecords = await Pricing.find({
-        propertyId: property._id,
-        pricingType: { $in: ['bulk', 'special'] }
+      let pricing = await Pricing.findOne({
+        propertyId: property._id
       })
 
-      for (const record of pricingRecords) {
-        if (!record.prices) continue
+      if (!pricing) {
+        pricing = await Pricing.create({
+          propertyId: property._id,
+          standardRates: [],
+          calendarPrices: []
+        })
+      }
 
-        for (let person = 1; person <= newBaseOccupancy; person++) {
-          record.prices.delete(String(person))
+      // Update standard weekday rates for Base Occupancy
+      for (let person = 1; person <= newBaseOccupancy; person++) {
+        let row = pricing.standardRates.find(
+          item => Number(item.persons) === person
+        )
+
+        if (!row) {
+          row = {
+            persons: person,
+            mon: newBasePrice,
+            tue: newBasePrice,
+            wed: newBasePrice,
+            thu: newBasePrice,
+            fri: newBasePrice,
+            sat: newBasePrice,
+            sun: newBasePrice
+          }
+
+          pricing.standardRates.push(row)
+        } else {
+          row.mon = newBasePrice
+          row.tue = newBasePrice
+          row.wed = newBasePrice
+          row.thu = newBasePrice
+          row.fri = newBasePrice
+          row.sat = newBasePrice
+          row.sun = newBasePrice
+        }
+      }
+
+      // Update calendar prices for the next one year
+      const today = new Date()
+
+      const start = new Date(Date.UTC(
+        today.getUTCFullYear(),
+        today.getUTCMonth(),
+        today.getUTCDate()
+      ))
+
+      const end = new Date(Date.UTC(
+        start.getUTCFullYear() + 1,
+        start.getUTCMonth(),
+        start.getUTCDate()
+      ))
+
+      for (
+        let date = new Date(start);
+        date <= end;
+        date.setUTCDate(date.getUTCDate() + 1)
+      ) {
+        const dateKey = date.toISOString().slice(0, 10)
+
+        let dateEntry = pricing.calendarPrices.find(
+          item => item.date === dateKey
+        )
+
+        if (!dateEntry) {
+          dateEntry = {
+            date: dateKey,
+            rates: []
+          }
+
+          pricing.calendarPrices.push(dateEntry)
         }
 
-        await record.save()
+        for (let person = 1; person <= newBaseOccupancy; person++) {
+          let rate = dateEntry.rates.find(
+            item => Number(item.persons) === person
+          )
+
+          if (!rate) {
+            dateEntry.rates.push({
+              persons: person,
+              amount: newBasePrice,
+              pricingType: 'standard'
+            })
+          } else {
+            rate.amount = newBasePrice
+            rate.pricingType = 'standard'
+          }
+        }
       }
+
+      await pricing.save()
     }
 
     res.status(200).json({
       success: true,
       message: basePricingChanged
-        ? 'Property updated and Base Occupancy prices reset successfully.'
-        : 'Property updated successfully',
+        ? 'Property updated and calendar base prices synchronized successfully.'
+        : 'Property updated successfully.',
       data: property
     })
   } catch (error) {
+    console.error('Update Property Error:', error)
+
     res.status(500).json({
       success: false,
       message: error.message
