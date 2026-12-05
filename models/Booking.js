@@ -33,7 +33,10 @@ const bookingSchema = new mongoose.Schema(
       type: String,
       default: 'razorpay'
     },
-    
+    paymentDate: {
+      type: Date,
+      default: null
+    },  
     currency: {
       type: String,
       default: 'INR'
@@ -79,7 +82,7 @@ const bookingSchema = new mongoose.Schema(
     },
     pricingType: {
       type: String,
-      enum: ['standard', 'bulk', 'special', 'peak'],
+      enum: ['standard', 'bulk', 'special'],
       required: true
     }
   }
