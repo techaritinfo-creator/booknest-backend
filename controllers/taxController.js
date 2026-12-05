@@ -21,6 +21,27 @@ export const getAllTaxes = async (req, res) => {
   }
 }
 
+// Get Active Taxes (Public Booking Form)
+export const getActiveTaxes = async (req, res) => {
+  try {
+    const taxes = await Tax.find({ active: true })
+      .sort({ createdAt: -1 })
+
+    return res.status(200).json({
+      success: true,
+      count: taxes.length,
+      data: taxes
+    })
+  } catch (error) {
+    console.error('Get Active Taxes Error:', error)
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to fetch active taxes.'
+    })
+  }
+}
+
 // Create Tax
 export const createTax = async (req, res) => {
   try {
