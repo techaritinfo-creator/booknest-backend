@@ -11,6 +11,7 @@ import propertyRoutes from './routes/propertyRoutes.js'
 import pricingRoutes from './routes/pricingRoutes.js'
 import availabilityRoutes from './routes/availabilityRoutes.js'
 import bookingRoutes from './routes/bookingRoutes.js'
+import { handleRazorpayWebhook } from './controllers/bookingController.js'
 import paymentSettingsRoutes from './routes/paymentSettingsRoutes.js'
 import taxRoutes from './routes/taxRoutes.js'
 import additionalItemRoutes from './routes/additionalItemRoutes.js'
@@ -20,6 +21,12 @@ dotenv.config()
 const app = express()
 
 app.use(helmet())
+// Razorpay Webhook - Must be before express.json()
+app.post(
+  '/api/bookings/razorpay-webhook',
+  express.raw({ type: 'application/json' }),
+  handleRazorpayWebhook
+)
 
 app.use(cors({
   origin: process.env.CLIENT_URL || 'http://localhost:5173',
