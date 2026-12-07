@@ -8,6 +8,7 @@ import PaymentSettings from '../models/PaymentSettings.js'
 import { decryptSecret } from '../utils/secretCrypto.js'
 import Tax from '../models/Tax.js'
 import Availability from '../models/Availability.js'
+import crypto from 'crypto'
 
 const getRazorpayInstance = async () => {
   const settings = await PaymentSettings.findOne({
@@ -553,6 +554,134 @@ export const createOrder = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: error.message || 'Unable to create payment order.'
+    })
+  }
+}
+
+export const verifyPayment = async (req, res) => {
+  try {
+    const {
+      razorpay_order_id,
+      razorpay_payment_id,
+      razorpay_signature
+    } = req.body
+
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      return res.status(400).json({
+        success: false,
+        message: 'Payment verification details are incomplete.'
+      })
+    }
+
+    // Find booking linked to this Razorpay order
+    const booking = await Booking.findOne({
+      razorpayOrderId: razorpay_order_id
+    })
+
+    if (!booking) {
+      return res.status(404).json({
+        success: false,
+        message: 'Booking not found for this payment.'
+      })
+    }
+
+    // Allow safe retry if this payment was already verified
+    if (
+      booking.paymentStatus === 'Paid' &&
+      booking.razorpayPaymentId === razorpay_payment_id
+    ) {
+      return res.status(200).json({
+        success: true,
+        message: 'Payment already verified.',
+        data: {
+          bookingId: booking.bookingId,
+          bookingStatus: booking.bookingStatus,
+          paymentStatus: booking.paymentStatus
+        }
+      })
+    }
+
+    if (booking.paymentStatus === 'Paid') {
+      return res.status(409).json({
+        success: false,
+        message: 'This booking already has a verified payment.'
+      })
+    }
+
+    // Get secret from encrypted database settings
+    const { razorpay } = await getRazorpayInstance()
+
+    const settings = await PaymentSettings.findOne({
+      provider: 'razorpay'
+    })
+
+    const keySecret = decryptSecret(settings.encryptedKeySecret)
+
+    // Generate expected signature
+    const generatedSignature = crypto
+      .createHmac('sha256', keySecret)
+      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+      .digest('hex')
+
+    const received = Buffer.from(razorpay_signature, 'hex')
+    const expected = Buffer.from(generatedSignature, 'hex')
+
+    if (
+      received.length !== expected.length ||
+      !crypto.timingSafeEqual(received, expected)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Payment signature verification failed.'
+      })
+    }
+
+    // Confirm only the matching pending booking
+    const updatedBooking = await Booking.findOneAndUpdate(
+      {
+        _id: booking._id,
+        razorpayOrderId: razorpay_order_id,
+        paymentStatus: 'Pending',
+        bookingStatus: 'Pending'
+      },
+      {
+        $set: {
+          razorpayPaymentId: razorpay_payment_id,
+          razorpaySignature: razorpay_signature,
+          paymentStatus: 'Paid',
+          bookingStatus: 'Confirmed',
+          paymentDate: new Date(),
+          holdExpiresAt: null
+        }
+      },
+      { new: true }
+    )
+
+    if (!updatedBooking) {
+      return res.status(409).json({
+        success: false,
+        message: 'Booking status changed. Please contact support.'
+      })
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Payment verified and booking confirmed successfully.',
+      data: {
+        bookingId: updatedBooking.bookingId,
+        bookingStatus: updatedBooking.bookingStatus,
+        paymentStatus: updatedBooking.paymentStatus,
+        totalAmount: updatedBooking.totalAmount,
+        paymentId: updatedBooking.razorpayPaymentId
+      }
+    })
+
+  } catch (error) {
+    console.error('Verify Razorpay Payment Error:', error)
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to verify payment.'
     })
   }
 }
