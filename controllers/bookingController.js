@@ -710,3 +710,110 @@ export const verifyPayment = async (req, res) => {
     })
   }
 }
+
+export const handleRazorpayWebhook = async (req, res) => {
+  try {
+    const signature = req.headers['x-razorpay-signature']
+
+    if (!signature || !Buffer.isBuffer(req.body)) {
+      return res.status(400).send('Invalid webhook request.')
+    }
+
+    const settings = await PaymentSettings.findOne({
+      provider: 'razorpay'
+    })
+
+    if (!settings?.encryptedWebhookSecret) {
+      return res.status(500).send('Webhook secret is not configured.')
+    }
+
+    const webhookSecret = decryptSecret(
+      settings.encryptedWebhookSecret
+    )
+
+    const expectedSignature = crypto
+      .createHmac('sha256', webhookSecret)
+      .update(req.body)
+      .digest('hex')
+
+    const received = Buffer.from(signature, 'hex')
+    const expected = Buffer.from(expectedSignature, 'hex')
+
+    if (
+      received.length !== expected.length ||
+      !crypto.timingSafeEqual(received, expected)
+    ) {
+      return res.status(400).send('Invalid webhook signature.')
+    }
+
+    const event = JSON.parse(req.body.toString('utf8'))
+
+    // Handle successful payment event
+    if (event.event === 'payment.captured') {
+      const payment = event.payload?.payment?.entity
+
+      if (!payment?.order_id || !payment?.id) {
+        return res.status(400).send('Payment details missing.')
+      }
+
+      const booking = await Booking.findOne({
+        razorpayOrderId: payment.order_id
+      })
+
+      if (!booking) {
+        return res.status(200).send('Booking not found. Event acknowledged.')
+      }
+
+      const expectedAmount = Math.round(
+        Number(booking.totalAmount) * 100
+      )
+
+      if (
+        Number(payment.amount) !== expectedAmount ||
+        payment.currency !== booking.currency
+      ) {
+        console.error('Webhook payment amount mismatch:', booking.bookingId)
+        return res.status(400).send('Payment details mismatch.')
+      }
+
+      // Do not confirm an expired or cancelled booking automatically.
+      if (
+        booking.bookingStatus !== 'Pending' ||
+        !booking.holdExpiresAt ||
+        booking.holdExpiresAt <= new Date()
+      ) {
+        console.error(
+          'Captured payment needs manual review:',
+          booking.bookingId
+        )
+
+        return res.status(200).send(
+          'Payment received but booking requires manual review.'
+        )
+      }
+
+      await Booking.findOneAndUpdate(
+        {
+          _id: booking._id,
+          bookingStatus: 'Pending',
+          paymentStatus: 'Pending',
+          holdExpiresAt: { $gt: new Date() }
+        },
+        {
+          $set: {
+            razorpayPaymentId: payment.id,
+            paymentStatus: 'Paid',
+            bookingStatus: 'Confirmed',
+            paymentDate: new Date(),
+            holdExpiresAt: null
+          }
+        }
+      )
+    }
+
+    return res.status(200).send('Webhook processed.')
+  } catch (error) {
+    console.error('Razorpay Webhook Error:', error)
+    return res.status(500).send('Webhook processing failed.')
+  }
+}
