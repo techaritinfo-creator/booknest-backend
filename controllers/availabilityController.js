@@ -34,10 +34,19 @@ export const getAvailability = async (req, res) => {
       }),
 
       Booking.find({
-        checkIn: { $lte: end },
-        checkOut: { $gt: start },
-        bookingStatus: { $in: ['Confirmed', 'Completed'] }
-      }).select('checkIn checkOut bookingId')
+      propertyId: property._id,
+      checkIn: { $lte: end },
+      checkOut: { $gt: start },
+      $or: [
+        {
+          bookingStatus: { $in: ['Confirmed', 'Completed'] }
+        },
+        {
+          bookingStatus: 'Pending',
+          holdExpiresAt: { $gt: new Date() }
+        }
+      ]
+    }).select('checkIn checkOut bookingId bookingStatus holdExpiresAt')
     ])
 
     res.status(200).json({
@@ -85,10 +94,19 @@ export const blockDates = async (req, res) => {
 
     // Confirmed bookings cannot be manually blocked.
     const overlappingBooking = await Booking.findOne({
-      checkIn: { $lte: end },
-      checkOut: { $gt: start },
-      bookingStatus: { $in: ['Confirmed', 'Completed'] }
-    })
+    propertyId: property._id,
+    checkIn: { $lte: end },
+    checkOut: { $gt: start },
+    $or: [
+      {
+        bookingStatus: { $in: ['Confirmed', 'Completed'] }
+      },
+      {
+        bookingStatus: 'Pending',
+        holdExpiresAt: { $gt: new Date() }
+      }
+    ]
+  })
 
     if (overlappingBooking) {
       return res.status(409).json({
@@ -248,11 +266,20 @@ export const checkBookingAvailability = async (req, res) => {
         status: 'blocked'
       }),
 
-      Booking.findOne({
-        checkIn: { $lt: end },
-        checkOut: { $gt: start },
-        bookingStatus: { $in: ['Confirmed', 'Completed'] }
-      })
+     Booking.findOne({
+      propertyId: property._id,
+      checkIn: { $lt: end },
+      checkOut: { $gt: start },
+      $or: [
+        {
+          bookingStatus: { $in: ['Confirmed', 'Completed'] }
+        },
+        {
+          bookingStatus: 'Pending',
+          holdExpiresAt: { $gt: new Date() }
+        }
+      ]
+    })
     ])
 
     if (blockedDate || overlappingBooking) {
