@@ -3,7 +3,36 @@ import Booking from '../models/Booking.js'
 import Pricing from '../models/Pricing.js'
 import Property from '../models/Property.js'
 import AdditionalItem from '../models/AdditionalItem.js'
+import Razorpay from 'razorpay'
+import PaymentSettings from '../models/PaymentSettings.js'
+import { decryptSecret } from '../utils/secretCrypto.js'
 import Tax from '../models/Tax.js'
+import Availability from '../models/Availability.js'
+
+const getRazorpayInstance = async () => {
+  const settings = await PaymentSettings.findOne({
+    provider: 'razorpay'
+  })
+
+  if (
+    !settings ||
+    !settings.isEnabled ||
+    !settings.keyId ||
+    !settings.encryptedKeySecret
+  ) {
+    throw new Error('Razorpay payment gateway is not configured or enabled.')
+  }
+
+  const keySecret = decryptSecret(settings.encryptedKeySecret)
+
+  return {
+    razorpay: new Razorpay({
+      key_id: settings.keyId,
+      key_secret: keySecret
+    }),
+    keyId: settings.keyId
+  }
+}
 
 // Calculate booking price from final calendar prices
 const calculateDailyPricing = async (
@@ -284,6 +313,246 @@ export const getAllBookings = async (req, res) => {
       success: false,
       message: 'Failed to fetch bookings',
       error: error.message
+    })
+  }
+}
+export const createOrder = async (req, res) => {
+  try {
+    const {
+      guestName,
+      guestEmail,
+      guestPhone,
+      guestAddress,
+      guestCity,
+      guestCountry,
+      checkIn,
+      checkOut,
+      adults,
+      children,
+      selectedMeals,
+      specialRequests
+    } = req.body
+
+    // 1. Validate guest details
+    if (!guestName?.trim() || !guestEmail?.trim() || !guestPhone?.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Guest name, email and phone are required.'
+      })
+    }
+
+    // 2. Validate dates
+    if (
+      !checkIn ||
+      !checkOut ||
+      isNaN(Date.parse(checkIn)) ||
+      isNaN(Date.parse(checkOut)) ||
+      new Date(checkOut) <= new Date(checkIn)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please select valid check-in and check-out dates.'
+      })
+    }
+
+    const adultCount = Number(adults)
+    const childCount = Number(children || 0)
+
+    if (
+      !Number.isInteger(adultCount) ||
+      adultCount < 1 ||
+      !Number.isInteger(childCount) ||
+      childCount < 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid guest count.'
+      })
+    }
+
+    const startDate = new Date(checkIn)
+    const endDate = new Date(checkOut)
+    const now = new Date()
+
+    // 3. Get active property
+    const property = await Property.findOne({ isActive: true })
+
+    if (!property) {
+      return res.status(404).json({
+        success: false,
+        message: 'Property not found.'
+      })
+    }
+
+    // 4. Check blocked dates
+    const blockedDates = await Availability.find({
+      propertyId: property._id,
+      date: { $gte: startDate, $lt: endDate },
+      isBlocked: true
+    })
+
+    if (blockedDates.length > 0) {
+      return res.status(409).json({
+        success: false,
+        message: 'Selected dates are not available.'
+      })
+    }
+
+    // 5. Check confirmed bookings and active payment holds
+    const existingBooking = await Booking.findOne({
+      propertyId: property._id,
+      checkIn: { $lt: endDate },
+      checkOut: { $gt: startDate },
+      $or: [
+        { bookingStatus: { $in: ['Confirmed', 'Completed'] } },
+        {
+          bookingStatus: 'Pending',
+          holdExpiresAt: { $gt: now }
+        }
+      ]
+    })
+
+    if (existingBooking) {
+      return res.status(409).json({
+        success: false,
+        message: 'These dates have already been booked or are temporarily held.'
+      })
+    }
+
+    // 6. Calculate farmhouse pricing from database
+    const dailyPricing = await calculateDailyPricing(
+      property._id,
+      checkIn,
+      checkOut,
+      adultCount
+    )
+
+    const farmhouseAmount = dailyPricing.reduce(
+      (sum, day) => sum + Number(day.amount),
+      0
+    )
+
+    // 7. Calculate selected food packages from database
+    const foodResult = await calculateFoodTotal(selectedMeals || [])
+
+    const foodTotal = foodResult.foodTotal
+    const subtotal = farmhouseAmount + foodTotal
+
+    // 8. Calculate taxes from database
+    const taxes = await Tax.find({ active: true })
+
+    const nights = dailyPricing.length
+
+    const taxBreakdown = taxes.map(tax => {
+      const amount =
+        tax.type === 'percentage'
+          ? (subtotal * Number(tax.value)) / 100
+          : Number(tax.value) * nights
+
+      return {
+        name: tax.name,
+        type: tax.type,
+        rate: Number(tax.value),
+        amount
+      }
+    })
+
+    const taxAmount = taxBreakdown.reduce(
+      (sum, tax) => sum + tax.amount,
+      0
+    )
+
+    const grandTotal = Math.round((subtotal + taxAmount) * 100) / 100
+
+    if (!Number.isFinite(grandTotal) || grandTotal <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid booking amount.'
+      })
+    }
+
+    // 9. Get Razorpay credentials from database
+    const { razorpay, keyId } = await getRazorpayInstance()
+
+    // 10. Create Razorpay order
+    const bookingId = `BN${Date.now()}`
+
+    const order = await razorpay.orders.create({
+      amount: Math.round(grandTotal * 100),
+      currency: 'INR',
+      receipt: bookingId
+    })
+
+    // 11. Create temporary booking hold
+    const booking = await Booking.create({
+      bookingId,
+      propertyId: property._id,
+      razorpayOrderId: order.id,
+      paymentMethod: 'razorpay',
+      currency: 'INR',
+
+      guest: {
+        name: guestName.trim(),
+        email: guestEmail.trim().toLowerCase(),
+        phone: guestPhone.trim(),
+        address: guestAddress || '',
+        city: guestCity || '',
+        country: guestCountry || 'India'
+      },
+
+      checkIn: startDate,
+      checkOut: endDate,
+
+      dailyPricing,
+
+      adults: adultCount,
+      children: childCount,
+
+      selectedMeals: foodResult.selectedMeals.map(item => ({
+        itemId: item.itemId,
+        name: item.name,
+        quantity: item.quantity,
+        price: item.price
+      })),
+
+      specialRequests: specialRequests || '',
+
+      baseAmount: farmhouseAmount + foodTotal,
+      taxAmount,
+      totalAmount: grandTotal,
+
+      paymentStatus: 'Pending',
+      bookingStatus: 'Pending',
+      holdExpiresAt: new Date(Date.now() + 15 * 60 * 1000)
+    })
+
+    // 12. Send order details to frontend
+    return res.status(201).json({
+      success: true,
+      message: 'Razorpay order created successfully.',
+      data: {
+        bookingId: booking.bookingId,
+        orderId: order.id,
+        amount: order.amount,
+        currency: order.currency,
+        keyId,
+        guestName: booking.guest.name,
+        guestEmail: booking.guest.email,
+        guestPhone: booking.guest.phone,
+        subtotal,
+        taxBreakdown,
+        taxAmount,
+        grandTotal,
+        holdExpiresAt: booking.holdExpiresAt
+      }
+    })
+
+  } catch (error) {
+    console.error('Create Razorpay Order Error:', error)
+
+    return res.status(500).json({
+      success: false,
+      message: error.message || 'Unable to create payment order.'
     })
   }
 }
