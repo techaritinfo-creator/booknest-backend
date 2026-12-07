@@ -34,6 +34,7 @@ export const updatePaymentSettings = async (req, res) => {
     const {
       keyId,
       keySecret,
+      webhookSecret,
       mode,
       isEnabled
     } = req.body
@@ -65,8 +66,10 @@ export const updatePaymentSettings = async (req, res) => {
     // Update Secret only when a new Secret is provided
     if (typeof keySecret === 'string' && keySecret.trim()) {
       updateData.encryptedKeySecret = encryptSecret(
-        keySecret.trim()
-      )
+        keySecret.trim())
+    }
+    if (typeof webhookSecret === 'string' && webhookSecret.trim()) {
+      updateData.encryptedWebhookSecret = encryptSecret(webhookSecret.trim())
     }
 
     const finalSecret =
