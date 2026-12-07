@@ -1,6 +1,6 @@
 import express from 'express'
 import authMiddleware from '../middleware/authMiddleware.js'
-import { getAllBookings, createBooking, createOrder} from '../controllers/bookingController.js'
+import { getAllBookings, createBooking, createOrder, verifyPayment} from '../controllers/bookingController.js'
 
 const router = express.Router()
 
@@ -8,5 +8,6 @@ const router = express.Router()
 router.get('/', authMiddleware, getAllBookings)
 router.post('/calculate-price', createBooking)
 router.post('/create-order', createOrder)
+router.post('/verify-payment', verifyPayment)
 
 export default router
