@@ -4,6 +4,7 @@ import helmet from 'helmet'
 import morgan from 'morgan'
 import dotenv from 'dotenv'
 import connectDB from './config/db.js'
+import { startBookingCleanup } from './utils/bookingCleanup.js'
 
 import adminAuthRoutes from './routes/adminAuthRoutes.js'
 import propertyRoutes from './routes/propertyRoutes.js'
@@ -48,10 +49,11 @@ app.use('/api/taxes', taxRoutes)
 app.use('/api/additional-items', additionalItemRoutes)
 
 // Server
-const PORT = process.env.PORT || 5000
-
 const startServer = async () => {
   await connectDB()
+
+  // Start expired booking cleanup scheduler
+  startBookingCleanup()
 
   app.listen(PORT, () => {
     console.log(`BookNest server running on port ${PORT}`)
