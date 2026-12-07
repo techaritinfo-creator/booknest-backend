@@ -252,25 +252,7 @@ const dailyBreakdown = dailyPricing.map(day => ({
         baseAmount,
         foodTotal: foodResult.foodTotal,
         subtotal: Number(subtotal.toFixed(2)),
-        taxBreakdown: activeTaxes.map(tax => {
-          const amount = dailyBreakdown.reduce(
-            (sum, day) => {
-              const matchingTax = day.taxes.find(
-                item => item.taxId.toString() === tax._id.toString()
-              )
-              return sum + (matchingTax?.amount || 0)
-            },
-            0
-          )
-
-          return {
-            taxId: tax._id,
-            name: tax.name,
-            unit: tax.unit,
-            value: tax.value,
-            amount: Number(amount.toFixed(2))
-          }
-        }),
+       taxBreakdown,
         taxAmount,
         grandTotal
       }
