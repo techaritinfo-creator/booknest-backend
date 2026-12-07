@@ -18,6 +18,10 @@ const paymentSettingsSchema = new mongoose.Schema(
       type: String,
       default: ''
     },
+    encryptedWebhookSecret: {
+      type: String,
+      default: ''
+    },
 
     mode: {
       type: String,
