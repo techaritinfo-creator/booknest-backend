@@ -636,6 +636,31 @@ export const verifyPayment = async (req, res) => {
       })
     }
 
+    // Verify actual payment details with Razorpay
+    const payment = await razorpay.payments.fetch(razorpay_payment_id)
+    
+    const expectedAmount = Math.round(
+      Number(booking.totalAmount) * 100
+    )
+    
+    if (
+      payment.order_id !== razorpay_order_id ||
+      Number(payment.amount) !== expectedAmount ||
+      payment.currency !== booking.currency
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Payment amount or order details do not match.'
+      })
+    }
+    
+    if (payment.status !== 'captured') {
+      return res.status(400).json({
+        success: false,
+        message: 'Payment has not been captured yet.'
+      })
+    }
+
     // Confirm only the matching pending booking
     const updatedBooking = await Booking.findOneAndUpdate(
       {
