@@ -36,7 +36,14 @@ const bookingSchema = new mongoose.Schema(
     
     paymentMethod: {
       type: String,
-      enum: ['razorpay', 'pay-at-property'],
+      enum: [
+        'razorpay',
+        'pay-at-property',
+        'cash',
+        'upi',
+        'bank-transfer',
+        'other'
+      ],
       default: 'razorpay'
     },
     paymentDate: {
