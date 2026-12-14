@@ -567,6 +567,53 @@ export const createOrder = async (req, res) => {
   }
 }
 
+// Get all payment records for Admin
+export const getAllPayments = async (req, res) => {
+  try {
+    const payments = await Booking.find({
+      paymentStatus: { $in: ['Paid', 'Partially Paid', 'Refunded'] }
+    })
+      .select(
+        'bookingId receiptNumber guest checkIn checkOut totalAmount currency paymentMethod razorpayPaymentId razorpayOrderId paymentStatus paymentDate narration createdAt'
+      )
+      .sort({ paymentDate: -1, createdAt: -1 })
+      .lean()
+
+    const totalRevenue = payments
+      .filter(payment => payment.paymentStatus === 'Paid')
+      .reduce((sum, payment) => sum + Number(payment.totalAmount || 0), 0)
+
+    const onlinePayments = payments.filter(
+      payment => payment.paymentMethod === 'razorpay'
+    )
+
+    const offlinePayments = payments.filter(
+      payment => ['cash', 'upi', 'bank-transfer', 'other'].includes(
+        payment.paymentMethod
+      )
+    )
+
+    return res.status(200).json({
+      success: true,
+      count: payments.length,
+      summary: {
+        totalRevenue,
+        totalPayments: payments.length,
+        onlineCount: onlinePayments.length,
+        offlineCount: offlinePayments.length
+      },
+      data: payments
+    })
+
+  } catch (error) {
+    console.error('Get Payments Error:', error)
+
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to fetch payment records.'
+    })
+  }
+}
 
 // Update existing booking from admin dashboard
 export const updateBooking = async (req, res) => {
