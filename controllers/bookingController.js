@@ -1017,7 +1017,7 @@ export const createOfflineBooking = async (req, res) => {
 
       paymentStatus: 'Paid',
       bookingStatus: 'Confirmed',
-      paymentDate: new Date(paymentDate),
+      paymentDate: selectedPaymentDate,
       holdExpiresAt: null
     })
 
