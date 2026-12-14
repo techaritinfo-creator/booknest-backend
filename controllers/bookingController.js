@@ -805,6 +805,258 @@ export const createDirectBooking = async (req, res) => {
   }
 }
 
+// Create offline booking from admin dashboard
+export const createOfflineBooking = async (req, res) => {
+  try {
+    const {
+      guestName,
+      guestEmail,
+      guestPhone,
+      guestAddress,
+      guestCity,
+      guestCountry,
+      checkIn,
+      checkOut,
+      adults,
+      children,
+      selectedMeals = [],
+      specialRequests,
+      paymentMethod
+    } = req.body
+
+    const allowedPaymentMethods = [
+      'cash',
+      'upi',
+      'bank-transfer',
+      'other'
+    ]
+
+    if (
+      !guestName?.trim() ||
+      !guestEmail?.trim() ||
+      !guestPhone?.trim() ||
+      !checkIn ||
+      !checkOut ||
+      !paymentMethod
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide all required booking details.'
+      })
+    }
+
+    if (!allowedPaymentMethods.includes(paymentMethod)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid offline payment method.'
+      })
+    }
+
+    const adultCount = Number(adults)
+    const childCount = Number(children || 0)
+
+    if (
+      !Number.isInteger(adultCount) ||
+      adultCount < 1 ||
+      !Number.isInteger(childCount) ||
+      childCount < 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid guest count.'
+      })
+    }
+
+    const startDate = new Date(checkIn)
+    const endDate = new Date(checkOut)
+
+    if (
+      Number.isNaN(startDate.getTime()) ||
+      Number.isNaN(endDate.getTime()) ||
+      endDate <= startDate
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please select valid booking dates.'
+      })
+    }
+
+    const property = await Property.findOne({ isActive: true })
+
+    if (!property) {
+      return res.status(404).json({
+        success: false,
+        message: 'Property not found.'
+      })
+    }
+
+    if (adultCount > property.maxOccupancy) {
+      return res.status(400).json({
+        success: false,
+        message: `Maximum occupancy is ${property.maxOccupancy} persons.`
+      })
+    }
+
+    // Check blocked dates
+    const blockedDates = await Availability.find({
+      propertyId: property._id,
+      date: { $gte: startDate, $lt: endDate },
+      isBlocked: true
+    })
+
+    if (blockedDates.length > 0) {
+      return res.status(409).json({
+        success: false,
+        message: 'Selected dates are not available.'
+      })
+    }
+
+    // Check existing bookings and active holds
+    const existingBooking = await Booking.findOne({
+      propertyId: property._id,
+      checkIn: { $lt: endDate },
+      checkOut: { $gt: startDate },
+      $or: [
+        { bookingStatus: { $in: ['Confirmed', 'Completed'] } },
+        {
+          bookingStatus: 'Pending',
+          holdExpiresAt: { $gt: new Date() }
+        }
+      ]
+    })
+
+    if (existingBooking) {
+      return res.status(409).json({
+        success: false,
+        message: 'These dates have already been booked or are temporarily held.'
+      })
+    }
+
+    // Calculate farmhouse pricing
+    const dailyPricing = await calculateDailyPricing(
+      property._id,
+      checkIn,
+      checkOut,
+      adultCount
+    )
+
+    const farmhouseAmount = dailyPricing.reduce(
+      (sum, day) => sum + Number(day.amount),
+      0
+    )
+
+    // Calculate food packages
+    const foodResult = await calculateFoodTotal(selectedMeals)
+
+    const subtotal = farmhouseAmount + foodResult.foodTotal
+    const nights = dailyPricing.length
+
+    // Calculate taxes
+    const taxes = await Tax.find({ active: true })
+
+    const taxBreakdown = taxes.map(tax => {
+      const taxValue = Number(tax.value)
+
+      const amount = tax.unit === 'Percentage'
+        ? subtotal * taxValue / 100
+        : taxValue * nights
+
+      return {
+        name: tax.name,
+        amount: Number(amount.toFixed(2))
+      }
+    })
+
+    const taxAmount = Number(
+      taxBreakdown.reduce((sum, tax) => sum + tax.amount, 0).toFixed(2)
+    )
+
+    const grandTotal = Number((subtotal + taxAmount).toFixed(2))
+
+    if (!Number.isFinite(grandTotal) || grandTotal <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid booking amount.'
+      })
+    }
+
+    // Create offline booking
+    const booking = await Booking.create({
+      bookingId: `BN${Date.now()}`,
+      receiptNumber: generateReceiptNumber(),
+      propertyId: property._id,
+
+      paymentMethod,
+      currency: 'INR',
+
+      guest: {
+        name: guestName.trim(),
+        email: guestEmail.trim().toLowerCase(),
+        phone: guestPhone.trim(),
+        address: guestAddress || '',
+        city: guestCity || '',
+        country: guestCountry || 'India'
+      },
+
+      checkIn: startDate,
+      checkOut: endDate,
+      dailyPricing,
+
+      adults: adultCount,
+      children: childCount,
+
+      selectedMeals: foodResult.selectedMeals.map(item => ({
+        itemId: item.itemId,
+        name: item.name,
+        quantity: item.quantity,
+        price: item.price
+      })),
+
+      specialRequests: specialRequests || '',
+
+      baseAmount: subtotal,
+      taxAmount,
+      totalAmount: grandTotal,
+
+      paymentStatus: 'Paid',
+      bookingStatus: 'Confirmed',
+      paymentDate: new Date(),
+      holdExpiresAt: null
+    })
+
+    return res.status(201).json({
+      success: true,
+      message: 'Offline booking created successfully.',
+      data: {
+        bookingId: booking.bookingId,
+        receiptNumber: booking.receiptNumber,
+        bookingStatus: booking.bookingStatus,
+        paymentStatus: booking.paymentStatus,
+        paymentMethod: booking.paymentMethod,
+        guest: booking.guest,
+        checkIn: booking.checkIn,
+        checkOut: booking.checkOut,
+        adults: booking.adults,
+        children: booking.children,
+        dailyPricing: booking.dailyPricing,
+        selectedMeals: booking.selectedMeals,
+        baseAmount: booking.baseAmount,
+        taxAmount: booking.taxAmount,
+        totalAmount: booking.totalAmount,
+        paymentDate: booking.paymentDate
+      }
+    })
+
+  } catch (error) {
+    console.error('Offline Booking Error:', error)
+
+    return res.status(500).json({
+      success: false,
+      message: error.message || 'Unable to create offline booking.'
+    })
+  }
+}
+
 export const verifyPayment = async (req, res) => {
   try {
     const {
