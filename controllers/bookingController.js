@@ -806,8 +806,6 @@ export const createDirectBooking = async (req, res) => {
 }
 
 // Create offline booking from admin dashboard
-
-
 export const createOfflineBooking = async (req, res) => {
   try {
     const {
@@ -889,7 +887,22 @@ export const createOfflineBooking = async (req, res) => {
         message: 'Please enter a valid booking amount.'
       })
     }
-
+    // Payment date validation
+    if (!paymentDate || isNaN(new Date(paymentDate).getTime())) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid payment date.'
+      })
+    }
+    
+    const selectedPaymentDate = new Date(paymentDate)
+    
+    if (selectedPaymentDate > new Date()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Payment date cannot be in the future.'
+      })
+    }
     // Date validation
     const startDate = new Date(checkIn)
     const endDate = new Date(checkOut)
