@@ -33,7 +33,7 @@ export const getAvailability = async (req, res) => {
         status: 'blocked'
       }),
 
-      Booking.find({
+     Booking.find({
       propertyId: property._id,
       checkIn: { $lte: end },
       checkOut: { $gt: start },
@@ -46,7 +46,29 @@ export const getAvailability = async (req, res) => {
           holdExpiresAt: { $gt: new Date() }
         }
       ]
-    }).select('checkIn checkOut bookingId bookingStatus holdExpiresAt')
+    })
+    .select(`
+      bookingId
+      receiptNumber
+      propertyId
+      guest
+      checkIn
+      checkOut
+      adults
+      children
+      selectedMeals
+      specialRequests
+      baseAmount
+      taxAmount
+      totalAmount
+      paymentStatus
+      paymentMethod
+      paymentDate
+      currency
+      bookingStatus
+      holdExpiresAt
+    `)
+    .lean()
     ])
 
     res.status(200).json({
