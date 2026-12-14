@@ -183,6 +183,8 @@ export const blockDates = async (req, res) => {
 
 
 // Unblock a Date Range
+
+// Unblock a Date Range
 export const unblockDates = async (req, res) => {
   try {
     const { startDate, endDate } = req.body
@@ -206,32 +208,42 @@ export const unblockDates = async (req, res) => {
     const start = new Date(`${startDate}T00:00:00.000Z`)
     const end = new Date(`${endDate}T00:00:00.000Z`)
 
-    const operations = []
-
-    for (
-      let date = new Date(start);
-      date <= end;
-      date.setUTCDate(date.getUTCDate() + 1)
-    ) {
-      operations.push({
-        deleteOne: {
-          filter: {
-            propertyId: property._id,
-            date: new Date(date),
-            status: 'blocked'
-          }
+    // Check whether any selected date overlaps an active booking.
+    const overlappingBooking = await Booking.findOne({
+      propertyId: property._id,
+      checkIn: { $lte: end },
+      checkOut: { $gt: start },
+      $or: [
+        {
+          bookingStatus: { $in: ['Confirmed', 'Completed'] }
+        },
+        {
+          bookingStatus: 'Pending',
+          holdExpiresAt: { $gt: new Date() }
         }
+      ]
+    })
+
+    if (overlappingBooking) {
+      return res.status(409).json({
+        success: false,
+        message: 'This date range contains a booked date and cannot be unblocked.'
       })
     }
 
-    if (operations.length) {
-      await Availability.bulkWrite(operations)
-    }
+    // Delete only manually blocked dates.
+    const result = await Availability.deleteMany({
+      propertyId: property._id,
+      date: { $gte: start, $lte: end },
+      status: 'blocked'
+    })
 
     res.status(200).json({
       success: true,
-      message: 'Selected dates are now available.'
+      message: 'Selected dates are now available.',
+      unblockedCount: result.deletedCount
     })
+
   } catch (error) {
     console.error('Unblock Dates Error:', error)
 
