@@ -824,7 +824,8 @@ export const createOfflineBooking = async (req, res) => {
       specialRequests,
       paymentMethod,
       narration = '',
-      totalAmount
+      totalAmount,
+      paymentDate
     } = req.body
 
     const allowedPaymentMethods = [
@@ -1003,7 +1004,7 @@ export const createOfflineBooking = async (req, res) => {
 
       paymentStatus: 'Paid',
       bookingStatus: 'Confirmed',
-      paymentDate: new Date(),
+      paymentDate: new Date(paymentDate),
       holdExpiresAt: null
     })
 
