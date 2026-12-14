@@ -46,6 +46,11 @@ const bookingSchema = new mongoose.Schema(
       ],
       default: 'razorpay'
     },
+    narration: {
+    type: String,
+    default: '',
+    trim: true
+  },
     paymentDate: {
       type: Date,
       default: null
