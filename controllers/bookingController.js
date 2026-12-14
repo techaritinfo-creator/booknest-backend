@@ -567,6 +567,196 @@ export const createOrder = async (req, res) => {
   }
 }
 
+
+// Update existing booking from admin dashboard
+export const updateBooking = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const {
+      guestName,
+      guestEmail,
+      guestPhone,
+      checkIn,
+      checkOut,
+      adults,
+      children,
+      totalAmount
+    } = req.body;
+
+    // Find existing booking
+    const booking = await Booking.findById(id);
+
+    if (!booking) {
+      return res.status(404).json({
+        success: false,
+        message: 'Booking not found.'
+      });
+    }
+
+    // Only confirmed bookings can be edited
+    if (!['Confirmed', 'Completed'].includes(booking.bookingStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Only confirmed or completed bookings can be edited.'
+      });
+    }
+
+    // Required field validation
+    if (
+      !guestName?.trim() ||
+      !guestEmail?.trim() ||
+      !guestPhone?.trim() ||
+      !checkIn ||
+      !checkOut
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide all required booking details.'
+      });
+    }
+
+    // Validate dates
+    const startDate = new Date(`${checkIn}T00:00:00.000Z`);
+    const endDate = new Date(`${checkOut}T00:00:00.000Z`);
+
+    if (
+      Number.isNaN(startDate.getTime()) ||
+      Number.isNaN(endDate.getTime()) ||
+      startDate.toISOString().slice(0, 10) !== checkIn ||
+      endDate.toISOString().slice(0, 10) !== checkOut ||
+      endDate <= startDate
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please select valid booking dates.'
+      });
+    }
+
+    // Validate guest counts
+    const adultCount = Number(adults);
+    const childCount = Number(children);
+
+    if (
+      !Number.isInteger(adultCount) ||
+      adultCount < 1 ||
+      !Number.isInteger(childCount) ||
+      childCount < 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid guest count.'
+      });
+    }
+
+    // Validate amount
+    const bookingAmount = Number(totalAmount);
+
+    if (!Number.isFinite(bookingAmount) || bookingAmount <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter a valid booking amount.'
+      });
+    }
+
+    // Check property occupancy
+    const property = await Property.findById(booking.propertyId);
+
+    if (!property) {
+      return res.status(404).json({
+        success: false,
+        message: 'Property not found.'
+      });
+    }
+
+    if (adultCount + childCount > property.maxOccupancy) {
+      return res.status(400).json({
+        success: false,
+        message: `Maximum occupancy is ${property.maxOccupancy} persons.`
+      });
+    }
+
+    // Check manually blocked dates
+    const blockedDate = await Availability.findOne({
+      propertyId: booking.propertyId,
+      date: {
+        $gte: startDate,
+        $lt: endDate
+      },
+      status: 'blocked'
+    });
+
+    if (blockedDate) {
+      return res.status(409).json({
+        success: false,
+        message: 'These dates have already been booked or are temporarily held.'
+      });
+    }
+
+    // Check other bookings, excluding current booking
+    const existingBooking = await Booking.findOne({
+      _id: { $ne: booking._id },
+      propertyId: booking.propertyId,
+      checkIn: { $lt: endDate },
+      checkOut: { $gt: startDate },
+      $or: [
+        {
+          bookingStatus: {
+            $in: ['Confirmed', 'Completed']
+          }
+        },
+        {
+          bookingStatus: 'Pending',
+          holdExpiresAt: { $gt: new Date() }
+        }
+      ]
+    });
+
+    if (existingBooking) {
+      return res.status(409).json({
+        success: false,
+        message: 'These dates have already been booked or are temporarily held.'
+      });
+    }
+
+    // Update booking details
+    const updatedBooking = await Booking.findByIdAndUpdate(
+      booking._id,
+      {
+        $set: {
+          'guest.name': guestName.trim(),
+          'guest.email': guestEmail.trim().toLowerCase(),
+          'guest.phone': guestPhone.trim(),
+          checkIn: startDate,
+          checkOut: endDate,
+          adults: adultCount,
+          children: childCount,
+          totalAmount: bookingAmount
+        }
+      },
+      {
+        new: true,
+        runValidators: true
+      }
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'Booking updated successfully.',
+      data: updatedBooking
+    });
+
+  } catch (error) {
+    console.error('Update Booking Error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: error.message || 'Unable to update booking.'
+    });
+  }
+};
+
+
 // Create direct booking without online payment
 export const createDirectBooking = async (req, res) => {
   try {
