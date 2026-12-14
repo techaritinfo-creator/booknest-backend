@@ -15,6 +15,7 @@ router.get('/', authMiddleware, getAllBookings)
 router.post('/calculate-price', createBooking)
 router.post('/create-order', createOrder)
 router.post('/create-direct', createDirectBooking)
+router.post('/create-offline', authMiddleware, createOfflineBooking)
 router.post('/verify-payment', verifyPayment)
 
 export default router
