@@ -6,12 +6,14 @@ import {
   createOrder,
   createDirectBooking,
   createOfflineBooking,
-  verifyPayment
+  verifyPayment,
+  updateBooking
 } from '../controllers/bookingController.js'
 const router = express.Router()
 
 // Get all bookings (Admin)
 router.get('/', authMiddleware, getAllBookings)
+router.put('/:id', authMiddleware, updateBooking)
 router.post('/calculate-price', createBooking)
 router.post('/create-order', createOrder)
 router.post('/create-direct', createDirectBooking)
