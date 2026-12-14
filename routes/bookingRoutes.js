@@ -4,7 +4,6 @@ import {
   getAllBookings,
   createBooking,
   createOrder,
-  createDirectBooking,
   createOfflineBooking,
   verifyPayment,
   updateBooking
@@ -16,7 +15,6 @@ router.get('/', authMiddleware, getAllBookings)
 router.put('/:id', authMiddleware, updateBooking)
 router.post('/calculate-price', createBooking)
 router.post('/create-order', createOrder)
-router.post('/create-direct', createDirectBooking)
 router.post('/create-offline', authMiddleware, createOfflineBooking)
 router.post('/verify-payment', verifyPayment)
 
