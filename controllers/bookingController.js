@@ -1193,7 +1193,9 @@ export const verifyPayment = async (req, res) => {
         bookingStatus: updatedBooking.bookingStatus,
         paymentStatus: updatedBooking.paymentStatus,
         totalAmount: updatedBooking.totalAmount,
-        paymentId: updatedBooking.razorpayPaymentId
+        paymentId: updatedBooking.razorpayPaymentId,
+        paymentDate: updatedBooking.paymentDate,
+        createdAt: updatedBooking.createdAt
       }
     })
 
