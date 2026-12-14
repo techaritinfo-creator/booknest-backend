@@ -807,6 +807,7 @@ export const createDirectBooking = async (req, res) => {
 
 // Create offline booking from admin dashboard
 
+
 export const createOfflineBooking = async (req, res) => {
   try {
     const {
@@ -822,6 +823,7 @@ export const createOfflineBooking = async (req, res) => {
       children,
       specialRequests,
       paymentMethod,
+      narration = '',
       totalAmount
     } = req.body
 
@@ -971,6 +973,7 @@ export const createOfflineBooking = async (req, res) => {
       propertyId: property._id,
 
       paymentMethod,
+      narration: String(narration || '').trim(),
       currency: 'INR',
 
       guest: {
@@ -1013,6 +1016,7 @@ export const createOfflineBooking = async (req, res) => {
         bookingStatus: booking.bookingStatus,
         paymentStatus: booking.paymentStatus,
         paymentMethod: booking.paymentMethod,
+        narration: booking.narration,
         guest: booking.guest,
         checkIn: booking.checkIn,
         checkOut: booking.checkOut,
@@ -1034,6 +1038,7 @@ export const createOfflineBooking = async (req, res) => {
     })
   }
 }
+
 
 export const verifyPayment = async (req, res) => {
   try {
