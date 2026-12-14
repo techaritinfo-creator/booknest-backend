@@ -160,6 +160,15 @@ const calculateFoodTotal = async selectedMeals => {
   }
 }
 
+// Generate normal booking receipt number
+const generateReceiptNumber = () => {
+  const date = new Date()
+  const datePart = date.toISOString().slice(0, 10).replace(/-/g, '')
+  const randomPart = Math.floor(1000 + Math.random() * 9000)
+
+  return `TF-${datePart}-${randomPart}`
+}
+
 // Calculate Booking Price
 export const createBooking = async (req, res) => {
   try {
