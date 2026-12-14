@@ -7,6 +7,11 @@ const bookingSchema = new mongoose.Schema(
       unique: true,
       default: () => `BN${Date.now()}`
     },
+    receiptNumber: {
+      type: String,
+      unique: true,
+      sparse: true
+    },
     propertyId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Property',
