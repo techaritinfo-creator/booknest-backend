@@ -5,6 +5,7 @@ import {
   createBooking,
   createOrder,
   createDirectBooking,
+  createOfflineBooking,
   verifyPayment
 } from '../controllers/bookingController.js'
 const router = express.Router()
