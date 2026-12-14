@@ -806,6 +806,7 @@ export const createDirectBooking = async (req, res) => {
 }
 
 // Create offline booking from admin dashboard
+
 export const createOfflineBooking = async (req, res) => {
   try {
     const {
@@ -819,9 +820,9 @@ export const createOfflineBooking = async (req, res) => {
       checkOut,
       adults,
       children,
-      selectedMeals = [],
       specialRequests,
-      paymentMethod
+      paymentMethod,
+      totalAmount
     } = req.body
 
     const allowedPaymentMethods = [
@@ -831,13 +832,17 @@ export const createOfflineBooking = async (req, res) => {
       'other'
     ]
 
+    // Required field validation
     if (
       !guestName?.trim() ||
       !guestEmail?.trim() ||
       !guestPhone?.trim() ||
       !checkIn ||
       !checkOut ||
-      !paymentMethod
+      !paymentMethod ||
+      totalAmount === undefined ||
+      totalAmount === null ||
+      totalAmount === ''
     ) {
       return res.status(400).json({
         success: false,
@@ -845,6 +850,7 @@ export const createOfflineBooking = async (req, res) => {
       })
     }
 
+    // Payment method validation
     if (!allowedPaymentMethods.includes(paymentMethod)) {
       return res.status(400).json({
         success: false,
@@ -852,6 +858,7 @@ export const createOfflineBooking = async (req, res) => {
       })
     }
 
+    // Guest count validation
     const adultCount = Number(adults)
     const childCount = Number(children || 0)
 
@@ -867,6 +874,20 @@ export const createOfflineBooking = async (req, res) => {
       })
     }
 
+    // Manual booking amount
+    const bookingAmount = Number(totalAmount)
+
+    if (
+      !Number.isFinite(bookingAmount) ||
+      bookingAmount <= 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter a valid booking amount.'
+      })
+    }
+
+    // Date validation
     const startDate = new Date(checkIn)
     const endDate = new Date(checkOut)
 
@@ -881,7 +902,10 @@ export const createOfflineBooking = async (req, res) => {
       })
     }
 
-    const property = await Property.findOne({ isActive: true })
+    // Find active property
+    const property = await Property.findOne({
+      isActive: true
+    })
 
     if (!property) {
       return res.status(404).json({
@@ -890,7 +914,8 @@ export const createOfflineBooking = async (req, res) => {
       })
     }
 
-    if (adultCount > property.maxOccupancy) {
+    // Occupancy validation
+    if (adultCount + childCount > property.maxOccupancy) {
       return res.status(400).json({
         success: false,
         message: `Maximum occupancy is ${property.maxOccupancy} persons.`
@@ -900,7 +925,10 @@ export const createOfflineBooking = async (req, res) => {
     // Check blocked dates
     const blockedDates = await Availability.find({
       propertyId: property._id,
-      date: { $gte: startDate, $lt: endDate },
+      date: {
+        $gte: startDate,
+        $lt: endDate
+      },
       isBlocked: true
     })
 
@@ -917,7 +945,11 @@ export const createOfflineBooking = async (req, res) => {
       checkIn: { $lt: endDate },
       checkOut: { $gt: startDate },
       $or: [
-        { bookingStatus: { $in: ['Confirmed', 'Completed'] } },
+        {
+          bookingStatus: {
+            $in: ['Confirmed', 'Completed']
+          }
+        },
         {
           bookingStatus: 'Pending',
           holdExpiresAt: { $gt: new Date() }
@@ -929,54 +961,6 @@ export const createOfflineBooking = async (req, res) => {
       return res.status(409).json({
         success: false,
         message: 'These dates have already been booked or are temporarily held.'
-      })
-    }
-
-    // Calculate farmhouse pricing
-    const dailyPricing = await calculateDailyPricing(
-      property._id,
-      checkIn,
-      checkOut,
-      adultCount
-    )
-
-    const farmhouseAmount = dailyPricing.reduce(
-      (sum, day) => sum + Number(day.amount),
-      0
-    )
-
-    // Calculate food packages
-    const foodResult = await calculateFoodTotal(selectedMeals)
-
-    const subtotal = farmhouseAmount + foodResult.foodTotal
-    const nights = dailyPricing.length
-
-    // Calculate taxes
-    const taxes = await Tax.find({ active: true })
-
-    const taxBreakdown = taxes.map(tax => {
-      const taxValue = Number(tax.value)
-
-      const amount = tax.unit === 'Percentage'
-        ? subtotal * taxValue / 100
-        : taxValue * nights
-
-      return {
-        name: tax.name,
-        amount: Number(amount.toFixed(2))
-      }
-    })
-
-    const taxAmount = Number(
-      taxBreakdown.reduce((sum, tax) => sum + tax.amount, 0).toFixed(2)
-    )
-
-    const grandTotal = Number((subtotal + taxAmount).toFixed(2))
-
-    if (!Number.isFinite(grandTotal) || grandTotal <= 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid booking amount.'
       })
     }
 
@@ -1000,23 +984,19 @@ export const createOfflineBooking = async (req, res) => {
 
       checkIn: startDate,
       checkOut: endDate,
-      dailyPricing,
+
+      dailyPricing: [],
 
       adults: adultCount,
       children: childCount,
 
-      selectedMeals: foodResult.selectedMeals.map(item => ({
-        itemId: item.itemId,
-        name: item.name,
-        quantity: item.quantity,
-        price: item.price
-      })),
+      selectedMeals: [],
 
       specialRequests: specialRequests || '',
 
-      baseAmount: subtotal,
-      taxAmount,
-      totalAmount: grandTotal,
+      baseAmount: bookingAmount,
+      taxAmount: 0,
+      totalAmount: bookingAmount,
 
       paymentStatus: 'Paid',
       bookingStatus: 'Confirmed',
@@ -1038,8 +1018,6 @@ export const createOfflineBooking = async (req, res) => {
         checkOut: booking.checkOut,
         adults: booking.adults,
         children: booking.children,
-        dailyPricing: booking.dailyPricing,
-        selectedMeals: booking.selectedMeals,
         baseAmount: booking.baseAmount,
         taxAmount: booking.taxAmount,
         totalAmount: booking.totalAmount,
