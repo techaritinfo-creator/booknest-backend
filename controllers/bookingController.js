@@ -680,7 +680,8 @@ return res.status(201).json({
     taxBreakdown,
     taxAmount,
     grandTotal,
-
+    dailyPricing,
+    selectedMeals: foodResult.selectedMeals,
     identityUploadId: identityFileId.toString(),
     identityClaimToken
   }
