@@ -328,7 +328,12 @@ export const getAllBookings = async (req, res) => {
     })
   }
 }
+
 export const createOrder = async (req, res) => {
+  let identityFileId = null
+  let identityClaimToken = null
+  let bookingCreated = false
+
   try {
     const {
       guestName,
@@ -353,7 +358,8 @@ export const createOrder = async (req, res) => {
         message: 'Guest name, email and phone are required.'
       })
     }
-    // Validate uploaded identity document
+
+    // 2. Validate identity upload ID
     if (
       !identityUploadId ||
       !mongoose.Types.ObjectId.isValid(identityUploadId)
@@ -363,77 +369,31 @@ export const createOrder = async (req, res) => {
         message: 'Please upload your identity document first.'
       })
     }
-    
+
     const bucket = getGridFSBucket()
-    
-    // Atomically claim identity document (one-time use)
-    const identityCollection = mongoose.connection.db.collection(
-      'identityDocuments.files'
-    )
-    
-    const claimResult = await identityCollection.updateOne(
-      {
-        _id: new mongoose.Types.ObjectId(identityUploadId),
-        'metadata.consumed': false,
-        'metadata.expiresAt': { $gt: new Date() },
-        'metadata.guestEmail': guestEmail.trim().toLowerCase()
-      },
-      {
-        $set: {
-          'metadata.consumed': true,
-          'metadata.consumedAt': new Date()
-        }
-      }
-    )
-    
-    if (claimResult.modifiedCount !== 1) {
-      return res.status(400).json({
-        success: false,
-        message: 'Identity document is invalid, expired or already used. Please upload again.'
-      })
-    }
-    
+    const uploadObjectId = new mongoose.Types.ObjectId(identityUploadId)
+
+    // 3. Find uploaded identity document
     const identityFiles = await bucket
-      .find({
-        _id: new mongoose.Types.ObjectId(identityUploadId)
-      })
+      .find({ _id: uploadObjectId })
       .toArray()
-    
+
     const identityFile = identityFiles[0]
-    
-    if (!identityFile) {
+
+    if (
+      !identityFile ||
+      !identityFile.metadata ||
+      identityFile.metadata.consumed !== false ||
+      new Date(identityFile.metadata.expiresAt) <= new Date() ||
+      identityFile.metadata.guestEmail !== guestEmail.trim().toLowerCase()
+    ) {
       return res.status(400).json({
         success: false,
-        message: 'Identity document not found. Please upload again.'
+        message: 'Identity document is invalid or expired. Please upload again.'
       })
     }
-    // Atomically claim identity document for this booking order
-    const identityClaimToken = new mongoose.Types.ObjectId().toString()
-    
-    const claimResult = await mongoose.connection.db
-      .collection('identityDocuments.files')
-      .updateOne(
-        {
-          _id: identityFile._id,
-          'metadata.consumed': false,
-          'metadata.claimToken': { $exists: false },
-          'metadata.expiresAt': { $gt: new Date() },
-          'metadata.guestEmail': guestEmail.trim().toLowerCase()
-        },
-        {
-          $set: {
-            'metadata.claimToken': identityClaimToken
-          }
-        }
-      )
-    
-    if (claimResult.modifiedCount !== 1) {
-      return res.status(409).json({
-        success: false,
-        message: 'Identity document is already in use. Please upload it again.'
-      })
-    }    
-    // 2. Validate dates
+
+    // 4. Validate dates
     if (
       !checkIn ||
       !checkOut ||
@@ -466,7 +426,7 @@ export const createOrder = async (req, res) => {
     const endDate = new Date(checkOut)
     const now = new Date()
 
-    // 3. Get active property
+    // 5. Get active property
     const property = await Property.findOne({ isActive: true })
 
     if (!property) {
@@ -476,7 +436,7 @@ export const createOrder = async (req, res) => {
       })
     }
 
-    // 4. Check blocked dates
+    // 6. Check blocked dates
     const blockedDates = await Availability.find({
       propertyId: property._id,
       date: { $gte: startDate, $lt: endDate },
@@ -490,7 +450,7 @@ export const createOrder = async (req, res) => {
       })
     }
 
-    // 5. Check confirmed bookings and active payment holds
+    // 7. Check existing bookings and active holds
     const existingBooking = await Booking.findOne({
       propertyId: property._id,
       checkIn: { $lt: endDate },
@@ -511,7 +471,7 @@ export const createOrder = async (req, res) => {
       })
     }
 
-    // 6. Calculate farmhouse pricing from database
+    // 8. Calculate farmhouse pricing
     const dailyPricing = await calculateDailyPricing(
       property._id,
       checkIn,
@@ -524,13 +484,13 @@ export const createOrder = async (req, res) => {
       0
     )
 
-    // 7. Calculate selected food packages from database
+    // 9. Calculate food packages
     const foodResult = await calculateFoodTotal(selectedMeals || [])
 
     const foodTotal = foodResult.foodTotal
     const subtotal = farmhouseAmount + foodTotal
 
-    // 8. Calculate taxes from database
+    // 10. Calculate taxes
     const taxes = await Tax.find({ active: true })
 
     const nights = dailyPricing.length
@@ -563,10 +523,43 @@ export const createOrder = async (req, res) => {
       })
     }
 
-    // 9. Get Razorpay credentials from database
+    // 11. Get Razorpay credentials
     const { razorpay, keyId } = await getRazorpayInstance()
 
-    // 10. Create Razorpay order
+    // 12. Atomically claim identity document
+    identityFileId = identityFile._id
+    identityClaimToken = new mongoose.Types.ObjectId().toString()
+
+    const identityCollection = mongoose.connection.db.collection(
+      'identityDocuments.files'
+    )
+
+    const claimResult = await identityCollection.updateOne(
+      {
+        _id: identityFileId,
+        'metadata.consumed': false,
+        'metadata.claimToken': { $exists: false },
+        'metadata.expiresAt': { $gt: new Date() },
+        'metadata.guestEmail': guestEmail.trim().toLowerCase()
+      },
+      {
+        $set: {
+          'metadata.claimToken': identityClaimToken
+        }
+      }
+    )
+
+    if (claimResult.modifiedCount !== 1) {
+      identityFileId = null
+      identityClaimToken = null
+
+      return res.status(409).json({
+        success: false,
+        message: 'Identity document is already in use. Please upload again.'
+      })
+    }
+
+    // 13. Create Razorpay order
     const bookingId = `BN${Date.now()}`
 
     const order = await razorpay.orders.create({
@@ -575,7 +568,7 @@ export const createOrder = async (req, res) => {
       receipt: bookingId
     })
 
-    // 11. Create temporary booking hold
+    // 14. Create temporary booking
     const booking = await Booking.create({
       bookingId,
       propertyId: property._id,
@@ -608,13 +601,14 @@ export const createOrder = async (req, res) => {
       })),
 
       specialRequests: specialRequests || '',
+
       identityDocument: {
-      documentType: identityFile.metadata.documentType,
-      storageKey: identityFile._id.toString(),
-      fileName: identityFile.filename,
-      mimeType: 'application/pdf',
-      uploadedAt: identityFile.metadata.uploadedAt
-    },
+        documentType: identityFile.metadata.documentType,
+        storageKey: identityFile._id.toString(),
+        fileName: identityFile.filename,
+        mimeType: 'application/pdf',
+        uploadedAt: identityFile.metadata.uploadedAt
+      },
 
       baseAmount: farmhouseAmount + foodTotal,
       taxAmount,
@@ -625,7 +619,36 @@ export const createOrder = async (req, res) => {
       holdExpiresAt: new Date(Date.now() + 15 * 60 * 1000)
     })
 
-    // 12. Send order details to frontend
+    bookingCreated = true
+
+    // 15. Mark identity document permanently consumed
+    const consumeResult = await identityCollection.updateOne(
+      {
+        _id: identityFileId,
+        'metadata.claimToken': identityClaimToken,
+        'metadata.consumed': false
+      },
+      {
+        $set: {
+          'metadata.consumed': true,
+          'metadata.consumedAt': new Date()
+        },
+        $unset: {
+          'metadata.claimToken': ''
+        }
+      }
+    )
+
+    if (consumeResult.modifiedCount !== 1) {
+      throw new Error(
+        'Booking created, but identity document consumption could not be confirmed.'
+      )
+    }
+
+    identityFileId = null
+    identityClaimToken = null
+
+    // 16. Send order details to frontend
     return res.status(201).json({
       success: true,
       message: 'Razorpay order created successfully.',
@@ -648,6 +671,28 @@ export const createOrder = async (req, res) => {
 
   } catch (error) {
     console.error('Create Razorpay Order Error:', error)
+
+    // Release claim only if booking was not created
+    if (identityFileId && identityClaimToken && !bookingCreated) {
+      try {
+        await mongoose.connection.db
+          .collection('identityDocuments.files')
+          .updateOne(
+            {
+              _id: identityFileId,
+              'metadata.claimToken': identityClaimToken,
+              'metadata.consumed': false
+            },
+            {
+              $unset: {
+                'metadata.claimToken': ''
+              }
+            }
+          )
+      } catch (releaseError) {
+        console.error('Identity claim release error:', releaseError)
+      }
+    }
 
     return res.status(500).json({
       success: false,
