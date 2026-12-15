@@ -1258,41 +1258,33 @@ export const verifyPayment = async (req, res) => {
       })
     }
 
-    // Find booking linked to this Razorpay order
-    const booking = await Booking.findOne({
-      razorpayOrderId: razorpay_order_id
+    // Check whether this Razorpay order was already booked
+const existingBooking = await Booking.findOne({
+  razorpayOrderId: razorpay_order_id
+})
+
+if (existingBooking) {
+  if (
+    existingBooking.paymentStatus === 'Paid' &&
+    existingBooking.razorpayPaymentId === razorpay_payment_id
+  ) {
+    return res.status(200).json({
+      success: true,
+      message: 'Payment already verified.',
+      data: {
+        bookingId: existingBooking.bookingId,
+        bookingStatus: existingBooking.bookingStatus,
+        paymentStatus: existingBooking.paymentStatus,
+        totalAmount: existingBooking.totalAmount
+      }
     })
+  }
 
-    if (!booking) {
-      return res.status(404).json({
-        success: false,
-        message: 'Booking not found for this payment.'
-      })
-    }
-
-    // Allow safe retry if this payment was already verified
-    if (
-      booking.paymentStatus === 'Paid' &&
-      booking.razorpayPaymentId === razorpay_payment_id
-    ) {
-      return res.status(200).json({
-        success: true,
-        message: 'Payment already verified.',
-        data: {
-          bookingId: booking.bookingId,
-          bookingStatus: booking.bookingStatus,
-          paymentStatus: booking.paymentStatus
-        }
-      })
-    }
-
-    if (booking.paymentStatus === 'Paid') {
-      return res.status(409).json({
-        success: false,
-        message: 'This booking already has a verified payment.'
-      })
-    }
-
+  return res.status(409).json({
+    success: false,
+    message: 'This Razorpay order has already been processed.'
+  })
+}
     // Get secret from encrypted database settings
     const { razorpay } = await getRazorpayInstance()
 
