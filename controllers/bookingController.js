@@ -1040,7 +1040,7 @@ export const createOfflineBooking = async (req, res) => {
       !Number.isFinite(bookingAmount) ||
       bookingAmount <= 0 ||
       !Number.isFinite(paidAmount) ||
-      paidAmount < 0
+      paidAmount <= 0
     ) {
       return res.status(400).json({
         success: false,
