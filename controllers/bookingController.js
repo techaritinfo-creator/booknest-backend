@@ -954,28 +954,30 @@ export const updateBooking = async (req, res) => {
   }
 };
 
+
 // Create offline booking from admin dashboard
 export const createOfflineBooking = async (req, res) => {
   try {
     const {
-    guestName,
-    guestEmail,
-    guestPhone,
-    guestWhatsApp,
-    guestAddress,
-    guestCity,
-    guestCountry,
-    identityDocumentType,
-    checkIn,
-    checkOut,
-    adults,
-    children,
-    specialRequests,
-    paymentMethod,
-    narration = '',
-    totalAmount,
-    paymentDate
-  } = req.body
+      guestName,
+      guestEmail,
+      guestPhone,
+      guestWhatsApp,
+      guestAddress,
+      guestCity,
+      guestCountry,
+      identityDocumentType,
+      checkIn,
+      checkOut,
+      adults,
+      children,
+      specialRequests,
+      paymentMethod,
+      narration = '',
+      totalAmount,
+      amountPaid,
+      paymentDate
+    } = req.body
 
     const allowedPaymentMethods = [
       'cash',
@@ -994,7 +996,11 @@ export const createOfflineBooking = async (req, res) => {
       !paymentMethod ||
       totalAmount === undefined ||
       totalAmount === null ||
-      totalAmount === ''
+      totalAmount === '' ||
+      amountPaid === undefined ||
+      amountPaid === null ||
+      amountPaid === '' ||
+      !paymentDate
     ) {
       return res.status(400).json({
         success: false,
@@ -1026,41 +1032,71 @@ export const createOfflineBooking = async (req, res) => {
       })
     }
 
-    // Manual booking amount
+    // Validate booking amount and paid amount
     const bookingAmount = Number(totalAmount)
+    const paidAmount = Number(amountPaid)
 
     if (
       !Number.isFinite(bookingAmount) ||
-      bookingAmount <= 0
+      bookingAmount <= 0 ||
+      !Number.isFinite(paidAmount) ||
+      paidAmount < 0
     ) {
       return res.status(400).json({
         success: false,
-        message: 'Please enter a valid booking amount.'
+        message: 'Please enter valid payment amounts.'
       })
     }
+
+    if (paidAmount > bookingAmount) {
+      return res.status(400).json({
+        success: false,
+        message: 'Amount paid cannot be greater than amount to pay.'
+      })
+    }
+
+    // Calculate due amount on backend
+    const finalAmount = Number(bookingAmount.toFixed(2))
+    const finalPaidAmount = Number(paidAmount.toFixed(2))
+    const dueAmount = Number(
+      (finalAmount - finalPaidAmount).toFixed(2)
+    )
+
+    // Determine payment status
+    let paymentStatus = 'Pending'
+
+    if (dueAmount === 0) {
+      paymentStatus = 'Paid'
+    } else if (finalPaidAmount > 0) {
+      paymentStatus = 'Partially Paid'
+    }
+
     // Payment date validation
-    if (!paymentDate || isNaN(new Date(paymentDate).getTime())) {
+    if (isNaN(new Date(paymentDate).getTime())) {
       return res.status(400).json({
         success: false,
         message: 'Please provide a valid payment date.'
       })
     }
-    
+
     const selectedPaymentDate = new Date(paymentDate)
-    
+
     if (selectedPaymentDate > new Date()) {
       return res.status(400).json({
         success: false,
         message: 'Payment date cannot be in the future.'
       })
     }
-    // Date validation
-    const startDate = new Date(checkIn)
-    const endDate = new Date(checkOut)
+
+    // Booking date validation
+    const startDate = new Date(`${checkIn}T00:00:00.000Z`)
+    const endDate = new Date(`${checkOut}T00:00:00.000Z`)
 
     if (
       Number.isNaN(startDate.getTime()) ||
       Number.isNaN(endDate.getTime()) ||
+      startDate.toISOString().slice(0, 10) !== checkIn ||
+      endDate.toISOString().slice(0, 10) !== checkOut ||
       endDate <= startDate
     ) {
       return res.status(400).json({
@@ -1131,6 +1167,16 @@ export const createOfflineBooking = async (req, res) => {
       })
     }
 
+    // Create payment entry only when an amount is received
+    const paymentEntries = finalPaidAmount > 0
+      ? [{
+          amount: finalPaidAmount,
+          paymentDate: selectedPaymentDate,
+          paymentMethod,
+          narration: String(narration || '').trim()
+        }]
+      : []
+
     // Create offline booking
     const booking = await Booking.create({
       bookingId: `BN${Date.now()}`,
@@ -1162,16 +1208,23 @@ export const createOfflineBooking = async (req, res) => {
       selectedMeals: [],
 
       specialRequests: specialRequests || '',
+
       identityDocument: {
         documentType: identityDocumentType || null
-      },      
-      baseAmount: bookingAmount,
-      taxAmount: 0,
-      totalAmount: bookingAmount,
+      },
 
-      paymentStatus: 'Paid',
+      baseAmount: finalAmount,
+      taxAmount: 0,
+      totalAmount: finalAmount,
+
+      amountPaid: finalPaidAmount,
+      dueAmount,
+      payments: paymentEntries,
+
+      paymentStatus,
       bookingStatus: 'Confirmed',
       paymentDate: selectedPaymentDate,
+
       holdExpiresAt: null
     })
 
@@ -1181,19 +1234,30 @@ export const createOfflineBooking = async (req, res) => {
       data: {
         bookingId: booking.bookingId,
         receiptNumber: booking.receiptNumber,
+
         bookingStatus: booking.bookingStatus,
         paymentStatus: booking.paymentStatus,
+
         paymentMethod: booking.paymentMethod,
         narration: booking.narration,
+
         guest: booking.guest,
         identityDocument: booking.identityDocument,
+
         checkIn: booking.checkIn,
         checkOut: booking.checkOut,
+
         adults: booking.adults,
         children: booking.children,
+
         baseAmount: booking.baseAmount,
         taxAmount: booking.taxAmount,
         totalAmount: booking.totalAmount,
+
+        amountPaid: booking.amountPaid,
+        dueAmount: booking.dueAmount,
+        payments: booking.payments,
+
         paymentDate: booking.paymentDate
       }
     })
@@ -1207,7 +1271,6 @@ export const createOfflineBooking = async (req, res) => {
     })
   }
 }
-
 
 export const verifyPayment = async (req, res) => {
   try {
