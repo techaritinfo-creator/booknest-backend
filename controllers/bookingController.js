@@ -1226,18 +1226,29 @@ export const verifyPayment = async (req, res) => {
       adults,
       children,
       selectedMeals,
+      dailyPricing,
+      taxAmount,
       specialRequests
     } = req.body
 
-    // 1. Verify payment details
+    // 1. Check required details
     if (
       !razorpay_order_id ||
       !razorpay_payment_id ||
-      !razorpay_signature
+      !razorpay_signature ||
+      !bookingId ||
+      !identityUploadId ||
+      !identityClaimToken ||
+      !guestName ||
+      !guestEmail ||
+      !guestPhone ||
+      !checkIn ||
+      !checkOut ||
+      !Array.isArray(dailyPricing)
     ) {
       return res.status(400).json({
         success: false,
-        message: 'Payment details are missing.'
+        message: 'Required booking details are missing.'
       })
     }
 
@@ -1303,7 +1314,7 @@ export const verifyPayment = async (req, res) => {
       })
     }
 
-    // 4. Confirm actual payment with Razorpay
+    // 4. Confirm payment directly with Razorpay
     const order = await razorpay.orders.fetch(razorpay_order_id)
     const payment = await razorpay.payments.fetch(razorpay_payment_id)
 
@@ -1340,14 +1351,24 @@ export const verifyPayment = async (req, res) => {
     })
 
     if (!identityFile) {
-      throw new Error('Identity document not found. Please contact support.')
+      throw new Error('Identity document not found.')
     }
 
-    // 7. Get complete selected meal details
+    // 7. Get complete food details from database
     const foodResult = await calculateFoodTotal(selectedMeals || [])
 
-    // 8. Prepare booking details
+    // 8. Prepare booking amounts and dates
     const totalAmount = Number(order.amount) / 100
+    const finalTaxAmount = Number(taxAmount || 0)
+
+    if (
+      !Number.isFinite(finalTaxAmount) ||
+      finalTaxAmount < 0 ||
+      finalTaxAmount > totalAmount
+    ) {
+      throw new Error('Invalid tax amount.')
+    }
+
     const startDate = new Date(`${checkIn}T00:00:00.000Z`)
     const endDate = new Date(`${checkOut}T00:00:00.000Z`)
 
@@ -1380,9 +1401,9 @@ export const verifyPayment = async (req, res) => {
       adults: Number(adults),
       children: Number(children || 0),
 
-     dailyPricing: Array.isArray(dailyPricing) ? dailyPricing : [],
+      dailyPricing,
 
-      selectedMeals: foodResult.selectedMeals || [],
+      selectedMeals: foodResult.selectedMeals,
 
       specialRequests: specialRequests || '',
 
@@ -1394,8 +1415,8 @@ export const verifyPayment = async (req, res) => {
         uploadedAt: identityFile.metadata.uploadedAt || new Date()
       },
 
-      baseAmount: totalAmount,
-      taxAmount: 0,
+      baseAmount: Number((totalAmount - finalTaxAmount).toFixed(2)),
+      taxAmount: finalTaxAmount,
       totalAmount,
 
       paymentStatus: 'Paid',
