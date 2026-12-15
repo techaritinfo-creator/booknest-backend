@@ -1037,6 +1037,7 @@ export const createOfflineBooking = async (req, res) => {
       guestName,
       guestEmail,
       guestPhone,
+      guestWhatsApp,
       guestAddress,
       guestCity,
       guestCountry,
@@ -1219,6 +1220,7 @@ export const createOfflineBooking = async (req, res) => {
         name: guestName.trim(),
         email: guestEmail.trim().toLowerCase(),
         phone: guestPhone.trim(),
+        whatsapp: guestWhatsApp?.trim() || '',
         address: guestAddress || '',
         city: guestCity || '',
         country: guestCountry || 'India'
