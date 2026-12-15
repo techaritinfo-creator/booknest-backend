@@ -765,7 +765,7 @@ export const createOrder = async (req, res) => {
     console.error('Create Razorpay Order Error:', error)
 
     // Release claim only if booking was not created
-    if (identityFileId && identityClaimToken && !bookingCreated) {
+    if (identityFileId && identityClaimToken) {
       try {
         await mongoose.connection.db
           .collection('identityDocuments.files')
