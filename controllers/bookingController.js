@@ -309,26 +309,116 @@ const dailyBreakdown = dailyPricing.map(day => ({
 }
 
 // Get all bookings for Admin
+
 export const getAllBookings = async (req, res) => {
   try {
-    const bookings = await Booking.find().sort({ createdAt: -1 })
+    const bookings = await Booking.find()
+      .sort({ createdAt: -1 })
+      .lean()
 
-    res.status(200).json({
+    const bucket = getGridFSBucket()
+    const encryptionKey = Buffer.from(
+      process.env.IDENTITY_ENCRYPTION_KEY,
+      'hex'
+    )
+
+    if (encryptionKey.length !== 32) {
+      throw new Error('Invalid identity encryption key')
+    }
+
+    const bookingsWithDocuments = []
+
+    for (const booking of bookings) {
+      if (!booking.identityDocument?.storageKey) {
+        bookingsWithDocuments.push(booking)
+        continue
+      }
+
+      try {
+        const fileId = new mongoose.Types.ObjectId(
+          booking.identityDocument.storageKey
+        )
+
+        const files = await bucket.find({ _id: fileId }).toArray()
+        const file = files[0]
+
+        if (!file || !file.metadata?.iv || !file.metadata?.authTag) {
+          bookingsWithDocuments.push({
+            ...booking,
+            identityDocument: {
+              ...booking.identityDocument,
+              pdfData: null
+            }
+          })
+          continue
+        }
+
+        const chunks = []
+
+        await new Promise((resolve, reject) => {
+          const downloadStream = bucket.openDownloadStream(fileId)
+
+          downloadStream.on('data', chunk => chunks.push(chunk))
+          downloadStream.on('error', reject)
+          downloadStream.on('end', resolve)
+        })
+
+        const encryptedBuffer = Buffer.concat(chunks)
+
+        const decipher = crypto.createDecipheriv(
+          'aes-256-gcm',
+          encryptionKey,
+          Buffer.from(file.metadata.iv, 'hex')
+        )
+
+        decipher.setAuthTag(
+          Buffer.from(file.metadata.authTag, 'hex')
+        )
+
+        const decryptedPDF = Buffer.concat([
+          decipher.update(encryptedBuffer),
+          decipher.final()
+        ])
+
+        bookingsWithDocuments.push({
+          ...booking,
+          identityDocument: {
+            ...booking.identityDocument,
+            pdfData: decryptedPDF.toString('base64')
+          }
+        })
+
+      } catch (documentError) {
+        console.error(
+          `Identity document error for booking ${booking.bookingId}:`,
+          documentError
+        )
+
+        bookingsWithDocuments.push({
+          ...booking,
+          identityDocument: {
+            ...booking.identityDocument,
+            pdfData: null
+          }
+        })
+      }
+    }
+
+    return res.status(200).json({
       success: true,
-      count: bookings.length,
-      data: bookings
+      count: bookingsWithDocuments.length,
+      data: bookingsWithDocuments
     })
+
   } catch (error) {
     console.error('Get Bookings Error:', error)
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
-      message: 'Failed to fetch bookings',
-      error: error.message
+      message: 'Failed to fetch bookings'
     })
   }
 }
-
 export const createOrder = async (req, res) => {
   let identityFileId = null
   let identityClaimToken = null
