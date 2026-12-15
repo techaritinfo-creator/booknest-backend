@@ -958,23 +958,24 @@ export const updateBooking = async (req, res) => {
 export const createOfflineBooking = async (req, res) => {
   try {
     const {
-      guestName,
-      guestEmail,
-      guestPhone,
-      guestWhatsApp,
-      guestAddress,
-      guestCity,
-      guestCountry,
-      checkIn,
-      checkOut,
-      adults,
-      children,
-      specialRequests,
-      paymentMethod,
-      narration = '',
-      totalAmount,
-      paymentDate
-    } = req.body
+    guestName,
+    guestEmail,
+    guestPhone,
+    guestWhatsApp,
+    guestAddress,
+    guestCity,
+    guestCountry,
+    identityDocumentType,
+    checkIn,
+    checkOut,
+    adults,
+    children,
+    specialRequests,
+    paymentMethod,
+    narration = '',
+    totalAmount,
+    paymentDate
+  } = req.body
 
     const allowedPaymentMethods = [
       'cash',
