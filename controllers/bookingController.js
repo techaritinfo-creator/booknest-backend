@@ -686,28 +686,6 @@ return res.status(201).json({
     identityClaimToken
   }
 })
-
-    // 16. Send order details to frontend
-    return res.status(201).json({
-      success: true,
-      message: 'Razorpay order created successfully.',
-      data: {
-        bookingId: booking.bookingId,
-        orderId: order.id,
-        amount: order.amount,
-        currency: order.currency,
-        keyId,
-        guestName: booking.guest.name,
-        guestEmail: booking.guest.email,
-        guestPhone: booking.guest.phone,
-        subtotal,
-        taxBreakdown,
-        taxAmount,
-        grandTotal,
-        holdExpiresAt: booking.holdExpiresAt
-      }
-    })
-
   } catch (error) {
     console.error('Create Razorpay Order Error:', error)
 
