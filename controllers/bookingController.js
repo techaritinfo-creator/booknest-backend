@@ -1225,15 +1225,32 @@ export const createOfflineBooking = async (req, res) => {
   }
 }
 
-
 export const verifyPayment = async (req, res) => {
   try {
     const {
       razorpay_order_id,
       razorpay_payment_id,
-      razorpay_signature
+      razorpay_signature,
+    
+      bookingId,
+      identityUploadId,
+      identityClaimToken,
+    
+      guestName,
+      guestEmail,
+      guestPhone,
+      guestWhatsApp,
+      guestAddress,
+      guestCity,
+      guestCountry,
+    
+      checkIn,
+      checkOut,
+      adults,
+      children,
+      selectedMeals,
+      specialRequests
     } = req.body
-
     if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
       return res.status(400).json({
         success: false,
