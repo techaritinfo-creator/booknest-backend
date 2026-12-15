@@ -422,7 +422,6 @@ export const getAllBookings = async (req, res) => {
 export const createOrder = async (req, res) => {
   let identityFileId = null
   let identityClaimToken = null
-  let bookingCreated = false
 
   try {
     const {
