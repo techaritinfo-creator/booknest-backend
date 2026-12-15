@@ -1162,7 +1162,9 @@ export const createOfflineBooking = async (req, res) => {
       selectedMeals: [],
 
       specialRequests: specialRequests || '',
-
+      identityDocument: {
+        documentType: identityDocumentType || null
+      },      
       baseAmount: bookingAmount,
       taxAmount: 0,
       totalAmount: bookingAmount,
@@ -1184,6 +1186,7 @@ export const createOfflineBooking = async (req, res) => {
         paymentMethod: booking.paymentMethod,
         narration: booking.narration,
         guest: booking.guest,
+        identityDocument: booking.identityDocument,
         checkIn: booking.checkIn,
         checkOut: booking.checkOut,
         adults: booking.adults,
