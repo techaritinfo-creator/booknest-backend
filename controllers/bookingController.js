@@ -1226,26 +1226,22 @@ export const verifyPayment = async (req, res) => {
       adults,
       children,
       selectedMeals,
-      specialRequests,
-      taxAmount,
-      dailyPricing
+      specialRequests
     } = req.body
 
+    // 1. Verify payment details
     if (
       !razorpay_order_id ||
       !razorpay_payment_id ||
-      !razorpay_signature ||
-      !bookingId ||
-      !identityUploadId ||
-      !identityClaimToken
+      !razorpay_signature
     ) {
       return res.status(400).json({
         success: false,
-        message: 'Payment or booking details are incomplete.'
+        message: 'Payment details are missing.'
       })
     }
 
-    // Prevent duplicate booking
+    // 2. Check if booking already exists
     const existingBooking = await Booking.findOne({
       razorpayOrderId: razorpay_order_id
     })
@@ -1257,29 +1253,35 @@ export const verifyPayment = async (req, res) => {
       ) {
         return res.status(200).json({
           success: true,
-          message: 'Payment already verified.',
+          message: 'Booking already confirmed.',
           data: {
             bookingId: existingBooking.bookingId,
             receiptNumber: existingBooking.receiptNumber,
             bookingStatus: existingBooking.bookingStatus,
             paymentStatus: existingBooking.paymentStatus,
-            totalAmount: existingBooking.totalAmount
+            totalAmount: existingBooking.totalAmount,
+            paymentId: existingBooking.razorpayPaymentId,
+            paymentDate: existingBooking.paymentDate
           }
         })
       }
 
       return res.status(409).json({
         success: false,
-        message: 'This Razorpay order has already been processed.'
+        message: 'This order has already been processed.'
       })
     }
 
-    // Verify Razorpay signature
+    // 3. Verify Razorpay signature
     const { razorpay } = await getRazorpayInstance()
 
     const settings = await PaymentSettings.findOne({
       provider: 'razorpay'
     })
+
+    if (!settings?.encryptedKeySecret) {
+      throw new Error('Razorpay credentials not configured.')
+    }
 
     const keySecret = decryptSecret(settings.encryptedKeySecret)
 
@@ -1297,158 +1299,59 @@ export const verifyPayment = async (req, res) => {
     ) {
       return res.status(400).json({
         success: false,
-        message: 'Payment signature verification failed.'
+        message: 'Payment verification failed.'
       })
     }
 
-    // Fetch actual Razorpay order and payment
+    // 4. Confirm actual payment with Razorpay
     const order = await razorpay.orders.fetch(razorpay_order_id)
     const payment = await razorpay.payments.fetch(razorpay_payment_id)
-    if (order.receipt !== bookingId) {
-    return res.status(400).json({
-      success: false,
-      message: 'Booking reference does not match Razorpay order.'
-    })
-  }
 
     if (
+      order.receipt !== bookingId ||
       payment.order_id !== razorpay_order_id ||
+      payment.status !== 'captured' ||
+      order.status !== 'paid' ||
       Number(payment.amount) !== Number(order.amount) ||
       payment.currency !== order.currency
     ) {
       return res.status(400).json({
         success: false,
-        message: 'Payment amount or order details do not match.'
+        message: 'Payment is not successfully captured.'
       })
     }
 
-    if (
-      payment.status !== 'captured' ||
-      order.status !== 'paid'
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: 'Payment has not been captured.'
-      })
+    // 5. Get property
+    const property = await Property.findOne({ isActive: true })
+
+    if (!property) {
+      throw new Error('Property not found.')
     }
 
-    // Validate identity document claim
-    if (!mongoose.Types.ObjectId.isValid(identityUploadId)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid identity document.'
-      })
-    }
-
+    // 6. Get identity document
     const identityCollection = mongoose.connection.db.collection(
       'identityDocuments.files'
     )
 
     const identityFile = await identityCollection.findOne({
       _id: new mongoose.Types.ObjectId(identityUploadId),
-      'metadata.consumed': false,
       'metadata.claimToken': identityClaimToken,
-      'metadata.expiresAt': { $gt: new Date() },
-      'metadata.guestEmail': guestEmail.trim().toLowerCase()
+      'metadata.consumed': false
     })
 
     if (!identityFile) {
-      return res.status(400).json({
-        success: false,
-        message: 'Identity document is invalid or expired.'
-      })
+      throw new Error('Identity document not found. Please contact support.')
     }
 
-    // Validate booking dates and guest details
+    // 7. Get complete selected meal details
+    const foodResult = await calculateFoodTotal(selectedMeals || [])
+
+    // 8. Prepare booking details
+    const totalAmount = Number(order.amount) / 100
     const startDate = new Date(`${checkIn}T00:00:00.000Z`)
     const endDate = new Date(`${checkOut}T00:00:00.000Z`)
 
-    if (
-      !guestName?.trim() ||
-      !guestEmail?.trim() ||
-      !guestPhone?.trim() ||
-      !checkIn ||
-      !checkOut ||
-      Number.isNaN(startDate.getTime()) ||
-      Number.isNaN(endDate.getTime()) ||
-      endDate <= startDate
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid booking details.'
-      })
-    }
-
-    const property = await Property.findOne({ isActive: true })
-
-    if (!property) {
-      return res.status(404).json({
-        success: false,
-        message: 'Property not found.'
-      })
-    }
-
-    const adultCount = Number(adults)
-    const childCount = Number(children || 0)
-
-    if (
-      !Number.isInteger(adultCount) ||
-      adultCount < 1 ||
-      !Number.isInteger(childCount) ||
-      childCount < 0 ||
-      adultCount + childCount > property.maxOccupancy
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid guest count.'
-      })
-    }
-
-    // Check availability again before confirming
-    const blockedDates = await Availability.find({
-      propertyId: property._id,
-      date: { $gte: startDate, $lt: endDate },
-      isBlocked: true
-    })
-
-    if (blockedDates.length > 0) {
-      return res.status(409).json({
-        success: false,
-        message: 'Selected dates are no longer available.'
-      })
-    }
-
-    const existingDateBooking = await Booking.findOne({
-      propertyId: property._id,
-      checkIn: { $lt: endDate },
-      checkOut: { $gt: startDate },
-      bookingStatus: { $in: ['Confirmed', 'Completed'] }
-    })
-
-    if (existingDateBooking) {
-      return res.status(409).json({
-        success: false,
-        message: 'Selected dates have already been booked.'
-      })
-    }
-
-    // Use the amount already created in Razorpay order.
-    // No second price calculation.
-    const totalAmount = Number(order.amount) / 100
-    const finalTaxAmount = Number(taxAmount || 0)
-
-    if (
-      !Number.isFinite(finalTaxAmount) ||
-      finalTaxAmount < 0 ||
-      finalTaxAmount > totalAmount
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid booking tax details.'
-      })
-    }
-
-    // Create booking only after successful payment
+    // 9. Create booking only after successful payment
     const booking = await Booking.create({
       bookingId,
       receiptNumber: generateReceiptNumber(),
@@ -1474,12 +1377,13 @@ export const verifyPayment = async (req, res) => {
       checkIn: startDate,
       checkOut: endDate,
 
-      dailyPricing: Array.isArray(dailyPricing) ? dailyPricing : [],
+      adults: Number(adults),
+      children: Number(children || 0),
 
-      adults: adultCount,
-      children: childCount,
+      dailyPricing: [],
 
-      selectedMeals: Array.isArray(selectedMeals) ? selectedMeals : [],
+      selectedMeals: foodResult.selectedMeals || [],
+
       specialRequests: specialRequests || '',
 
       identityDocument: {
@@ -1490,12 +1394,13 @@ export const verifyPayment = async (req, res) => {
         uploadedAt: identityFile.metadata.uploadedAt || new Date()
       },
 
-      baseAmount: Number((totalAmount - finalTaxAmount).toFixed(2)),
-      taxAmount: finalTaxAmount,
+      baseAmount: totalAmount,
+      taxAmount: 0,
       totalAmount,
 
       paymentStatus: 'Paid',
       bookingStatus: 'Confirmed',
+
       paymentDate: payment.created_at
         ? new Date(payment.created_at * 1000)
         : new Date(),
@@ -1503,12 +1408,11 @@ export const verifyPayment = async (req, res) => {
       holdExpiresAt: null
     })
 
-    // Consume identity document after booking creation
+    // 10. Mark identity document as consumed
     await identityCollection.updateOne(
       {
         _id: identityFile._id,
-        'metadata.claimToken': identityClaimToken,
-        'metadata.consumed': false
+        'metadata.claimToken': identityClaimToken
       },
       {
         $set: {
@@ -1521,9 +1425,10 @@ export const verifyPayment = async (req, res) => {
       }
     )
 
+    // 11. Send success response
     return res.status(201).json({
       success: true,
-      message: 'Payment verified and booking confirmed successfully.',
+      message: 'Payment successful. Booking confirmed.',
       data: {
         bookingId: booking.bookingId,
         receiptNumber: booking.receiptNumber,
@@ -1541,7 +1446,7 @@ export const verifyPayment = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: error.message || 'Unable to verify payment.'
+      message: error.message || 'Unable to confirm booking.'
     })
   }
 }
