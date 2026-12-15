@@ -1380,7 +1380,7 @@ export const verifyPayment = async (req, res) => {
       adults: Number(adults),
       children: Number(children || 0),
 
-      dailyPricing: [],
+     dailyPricing: Array.isArray(dailyPricing) ? dailyPricing : [],
 
       selectedMeals: foodResult.selectedMeals || [],
 
