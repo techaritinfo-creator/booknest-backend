@@ -9,6 +9,8 @@ import {
   verifyPayment,
   updateBooking
 } from '../controllers/bookingController.js'
+import uploadIdentityPDF from '../middleware/identityUpload.js'
+import { uploadIdentityDocument} from '../controllers/identityDocumentController.js'
 const router = express.Router()
 
 // Get all bookings (Admin)
@@ -19,5 +21,6 @@ router.post('/calculate-price', createBooking)
 router.post('/create-order', createOrder)
 router.post('/create-offline', authMiddleware, createOfflineBooking)
 router.post('/verify-payment', verifyPayment)
+router.post('/upload-identity',uploadIdentityPDF,uploadIdentityDocument)
 
 export default router
