@@ -1,4 +1,28 @@
 import mongoose from 'mongoose'
+const paymentEntrySchema = new mongoose.Schema(
+  {
+    amount: {
+      type: Number,
+      required: true,
+      min: 0
+    },
+    paymentDate: {
+      type: Date,
+      required: true
+    },
+    paymentMethod: {
+      type: String,
+      enum: ['cash', 'upi', 'bank-transfer', 'other'],
+      required: true
+    },
+    narration: {
+      type: String,
+      default: '',
+      trim: true
+    }
+  },
+  { timestamps: true }
+)
 
 const bookingSchema = new mongoose.Schema(
   {
@@ -186,6 +210,22 @@ const bookingSchema = new mongoose.Schema(
       required: true,
       default: 0
     },
+    amountPaid: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    
+    dueAmount: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+
+payments: {
+  type: [paymentEntrySchema],
+  default: []
+},
 
     paymentStatus: {
       type: String,
