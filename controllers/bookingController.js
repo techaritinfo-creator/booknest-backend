@@ -1063,13 +1063,8 @@ export const createOfflineBooking = async (req, res) => {
     )
 
     // Determine payment status
-    let paymentStatus = 'Pending'
-
-    if (dueAmount === 0) {
-      paymentStatus = 'Paid'
-    } else if (finalPaidAmount > 0) {
-      paymentStatus = 'Partially Paid'
-    }
+   const paymentStatus =
+  dueAmount === 0 ? 'Paid' : 'Partially Paid'
 
     // Payment date validation
     if (isNaN(new Date(paymentDate).getTime())) {
