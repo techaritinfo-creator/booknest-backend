@@ -429,6 +429,7 @@ export const createOrder = async (req, res) => {
       guestName,
       guestEmail,
       guestPhone,
+      guestWhatsApp,
       guestAddress,
       guestCity,
       guestCountry,
