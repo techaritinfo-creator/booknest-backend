@@ -1304,6 +1304,12 @@ export const verifyPayment = async (req, res) => {
     // Fetch actual Razorpay order and payment
     const order = await razorpay.orders.fetch(razorpay_order_id)
     const payment = await razorpay.payments.fetch(razorpay_payment_id)
+    if (order.receipt !== bookingId) {
+    return res.status(400).json({
+      success: false,
+      message: 'Booking reference does not match Razorpay order.'
+    })
+  }
 
     if (
       payment.order_id !== razorpay_order_id ||
