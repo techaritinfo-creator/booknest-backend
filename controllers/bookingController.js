@@ -659,86 +659,32 @@ export const createOrder = async (req, res) => {
       receipt: bookingId
     })
 
-    // 14. Create temporary booking
-    const booking = await Booking.create({
-      bookingId,
-      propertyId: property._id,
-      razorpayOrderId: order.id,
-      paymentMethod: 'razorpay',
-      currency: 'INR',
+   // 14. Do not create booking before successful payment
 
-      guest: {
-        name: guestName.trim(),
-        email: guestEmail.trim().toLowerCase(),
-        phone: guestPhone.trim(),
-        whatsapp: guestWhatsApp?.trim() || '',
-        address: guestAddress || '',
-        city: guestCity || '',
-        country: guestCountry || 'India'
-      },
+// 15. Send order details to frontend
+return res.status(201).json({
+  success: true,
+  message: 'Razorpay order created successfully.',
+  data: {
+    bookingId,
+    orderId: order.id,
+    amount: order.amount,
+    currency: order.currency,
+    keyId,
 
-      checkIn: startDate,
-      checkOut: endDate,
+    guestName: guestName.trim(),
+    guestEmail: guestEmail.trim().toLowerCase(),
+    guestPhone: guestPhone.trim(),
 
-      dailyPricing,
+    subtotal,
+    taxBreakdown,
+    taxAmount,
+    grandTotal,
 
-      adults: adultCount,
-      children: childCount,
-
-      selectedMeals: foodResult.selectedMeals.map(item => ({
-        itemId: item.itemId,
-        name: item.name,
-        quantity: item.quantity,
-        price: item.price
-      })),
-
-      specialRequests: specialRequests || '',
-
-      identityDocument: {
-        documentType: identityFile.metadata.documentType,
-        storageKey: identityFile._id.toString(),
-        fileName: identityFile.filename,
-        mimeType: 'application/pdf',
-        uploadedAt: identityFile.metadata.uploadedAt
-      },
-
-      baseAmount: farmhouseAmount + foodTotal,
-      taxAmount,
-      totalAmount: grandTotal,
-
-      paymentStatus: 'Pending',
-      bookingStatus: 'Pending',
-      holdExpiresAt: new Date(Date.now() + 15 * 60 * 1000)
-    })
-
-    bookingCreated = true
-
-    // 15. Mark identity document permanently consumed
-    const consumeResult = await identityCollection.updateOne(
-      {
-        _id: identityFileId,
-        'metadata.claimToken': identityClaimToken,
-        'metadata.consumed': false
-      },
-      {
-        $set: {
-          'metadata.consumed': true,
-          'metadata.consumedAt': new Date()
-        },
-        $unset: {
-          'metadata.claimToken': ''
-        }
-      }
-    )
-
-    if (consumeResult.modifiedCount !== 1) {
-      throw new Error(
-        'Booking created, but identity document consumption could not be confirmed.'
-      )
-    }
-
-    identityFileId = null
-    identityClaimToken = null
+    identityUploadId: identityFileId.toString(),
+    identityClaimToken
+  }
+})
 
     // 16. Send order details to frontend
     return res.status(201).json({
