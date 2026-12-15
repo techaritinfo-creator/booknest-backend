@@ -578,34 +578,35 @@ export const createOrder = async (req, res) => {
     const foodResult = await calculateFoodTotal(selectedMeals || [])
 
     const foodTotal = foodResult.foodTotal
-    const subtotal = farmhouseAmount + foodTotal
-
-    // 10. Calculate taxes
+    const subtotal = farmhouseAmount + foodTotal    
+    // 10. Calculate taxes - same logic as calculateBookingPrice
     const taxes = await Tax.find({ active: true })
-
+    
     const nights = dailyPricing.length
-
+    
     const taxBreakdown = taxes.map(tax => {
-      const amount =
-        tax.type === 'percentage'
-          ? (subtotal * Number(tax.value)) / 100
-          : Number(tax.value) * nights
-
+      const taxValue = Number(tax.value)
+    
+      const amount = tax.unit === 'Percentage'
+        ? subtotal * taxValue / 100
+        : taxValue * nights
+    
       return {
+        taxId: tax._id,
         name: tax.name,
-        type: tax.type,
-        rate: Number(tax.value),
-        amount
+        unit: tax.unit,
+        value: taxValue,
+        amount: Number(amount.toFixed(2))
       }
     })
-
-    const taxAmount = taxBreakdown.reduce(
-      (sum, tax) => sum + tax.amount,
-      0
+    
+    // Total of all taxes
+    const taxAmount = Number(
+      taxBreakdown.reduce((sum, tax) => sum + tax.amount, 0).toFixed(2)
     )
-
-    const grandTotal = Math.round((subtotal + taxAmount) * 100) / 100
-
+    
+    // Final booking amount
+    const grandTotal = Number((subtotal + taxAmount).toFixed(2))
     if (!Number.isFinite(grandTotal) || grandTotal <= 0) {
       return res.status(400).json({
         success: false,
