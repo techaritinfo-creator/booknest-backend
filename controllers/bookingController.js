@@ -1225,17 +1225,16 @@ export const createOfflineBooking = async (req, res) => {
   }
 }
 
+
 export const verifyPayment = async (req, res) => {
   try {
     const {
       razorpay_order_id,
       razorpay_payment_id,
       razorpay_signature,
-    
       bookingId,
       identityUploadId,
       identityClaimToken,
-    
       guestName,
       guestEmail,
       guestPhone,
@@ -1243,49 +1242,60 @@ export const verifyPayment = async (req, res) => {
       guestAddress,
       guestCity,
       guestCountry,
-    
       checkIn,
       checkOut,
       adults,
       children,
       selectedMeals,
-      specialRequests
+      specialRequests,
+      taxAmount,
+      dailyPricing
     } = req.body
-    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+
+    if (
+      !razorpay_order_id ||
+      !razorpay_payment_id ||
+      !razorpay_signature ||
+      !bookingId ||
+      !identityUploadId ||
+      !identityClaimToken
+    ) {
       return res.status(400).json({
         success: false,
-        message: 'Payment verification details are incomplete.'
+        message: 'Payment or booking details are incomplete.'
       })
     }
 
-    // Check whether this Razorpay order was already booked
-const existingBooking = await Booking.findOne({
-  razorpayOrderId: razorpay_order_id
-})
-
-if (existingBooking) {
-  if (
-    existingBooking.paymentStatus === 'Paid' &&
-    existingBooking.razorpayPaymentId === razorpay_payment_id
-  ) {
-    return res.status(200).json({
-      success: true,
-      message: 'Payment already verified.',
-      data: {
-        bookingId: existingBooking.bookingId,
-        bookingStatus: existingBooking.bookingStatus,
-        paymentStatus: existingBooking.paymentStatus,
-        totalAmount: existingBooking.totalAmount
-      }
+    // Prevent duplicate booking
+    const existingBooking = await Booking.findOne({
+      razorpayOrderId: razorpay_order_id
     })
-  }
 
-  return res.status(409).json({
-    success: false,
-    message: 'This Razorpay order has already been processed.'
-  })
-}
-    // Get secret from encrypted database settings
+    if (existingBooking) {
+      if (
+        existingBooking.paymentStatus === 'Paid' &&
+        existingBooking.razorpayPaymentId === razorpay_payment_id
+      ) {
+        return res.status(200).json({
+          success: true,
+          message: 'Payment already verified.',
+          data: {
+            bookingId: existingBooking.bookingId,
+            receiptNumber: existingBooking.receiptNumber,
+            bookingStatus: existingBooking.bookingStatus,
+            paymentStatus: existingBooking.paymentStatus,
+            totalAmount: existingBooking.totalAmount
+          }
+        })
+      }
+
+      return res.status(409).json({
+        success: false,
+        message: 'This Razorpay order has already been processed.'
+      })
+    }
+
+    // Verify Razorpay signature
     const { razorpay } = await getRazorpayInstance()
 
     const settings = await PaymentSettings.findOne({
@@ -1294,7 +1304,6 @@ if (existingBooking) {
 
     const keySecret = decryptSecret(settings.encryptedKeySecret)
 
-    // Generate expected signature
     const generatedSignature = crypto
       .createHmac('sha256', keySecret)
       .update(`${razorpay_order_id}|${razorpay_payment_id}`)
@@ -1313,70 +1322,232 @@ if (existingBooking) {
       })
     }
 
-    // Verify actual payment details with Razorpay
+    // Fetch actual Razorpay order and payment
+    const order = await razorpay.orders.fetch(razorpay_order_id)
     const payment = await razorpay.payments.fetch(razorpay_payment_id)
-    
-    const expectedAmount = Math.round(
-      Number(booking.totalAmount) * 100
-    )
-    
+
     if (
       payment.order_id !== razorpay_order_id ||
-      Number(payment.amount) !== expectedAmount ||
-      payment.currency !== booking.currency
+      Number(payment.amount) !== Number(order.amount) ||
+      payment.currency !== order.currency
     ) {
       return res.status(400).json({
         success: false,
         message: 'Payment amount or order details do not match.'
       })
     }
-    
-    if (payment.status !== 'captured') {
+
+    if (
+      payment.status !== 'captured' ||
+      order.status !== 'paid'
+    ) {
       return res.status(400).json({
         success: false,
-        message: 'Payment has not been captured yet.'
+        message: 'Payment has not been captured.'
       })
     }
 
-    // Confirm only the matching pending booking
-    const updatedBooking = await Booking.findOneAndUpdate(
+    // Validate identity document claim
+    if (!mongoose.Types.ObjectId.isValid(identityUploadId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid identity document.'
+      })
+    }
+
+    const identityCollection = mongoose.connection.db.collection(
+      'identityDocuments.files'
+    )
+
+    const identityFile = await identityCollection.findOne({
+      _id: new mongoose.Types.ObjectId(identityUploadId),
+      'metadata.consumed': false,
+      'metadata.claimToken': identityClaimToken,
+      'metadata.expiresAt': { $gt: new Date() },
+      'metadata.guestEmail': guestEmail.trim().toLowerCase()
+    })
+
+    if (!identityFile) {
+      return res.status(400).json({
+        success: false,
+        message: 'Identity document is invalid or expired.'
+      })
+    }
+
+    // Validate booking dates and guest details
+    const startDate = new Date(`${checkIn}T00:00:00.000Z`)
+    const endDate = new Date(`${checkOut}T00:00:00.000Z`)
+
+    if (
+      !guestName?.trim() ||
+      !guestEmail?.trim() ||
+      !guestPhone?.trim() ||
+      !checkIn ||
+      !checkOut ||
+      Number.isNaN(startDate.getTime()) ||
+      Number.isNaN(endDate.getTime()) ||
+      endDate <= startDate
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid booking details.'
+      })
+    }
+
+    const property = await Property.findOne({ isActive: true })
+
+    if (!property) {
+      return res.status(404).json({
+        success: false,
+        message: 'Property not found.'
+      })
+    }
+
+    const adultCount = Number(adults)
+    const childCount = Number(children || 0)
+
+    if (
+      !Number.isInteger(adultCount) ||
+      adultCount < 1 ||
+      !Number.isInteger(childCount) ||
+      childCount < 0 ||
+      adultCount + childCount > property.maxOccupancy
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid guest count.'
+      })
+    }
+
+    // Check availability again before confirming
+    const blockedDates = await Availability.find({
+      propertyId: property._id,
+      date: { $gte: startDate, $lt: endDate },
+      isBlocked: true
+    })
+
+    if (blockedDates.length > 0) {
+      return res.status(409).json({
+        success: false,
+        message: 'Selected dates are no longer available.'
+      })
+    }
+
+    const existingDateBooking = await Booking.findOne({
+      propertyId: property._id,
+      checkIn: { $lt: endDate },
+      checkOut: { $gt: startDate },
+      bookingStatus: { $in: ['Confirmed', 'Completed'] }
+    })
+
+    if (existingDateBooking) {
+      return res.status(409).json({
+        success: false,
+        message: 'Selected dates have already been booked.'
+      })
+    }
+
+    // Use the amount already created in Razorpay order.
+    // No second price calculation.
+    const totalAmount = Number(order.amount) / 100
+    const finalTaxAmount = Number(taxAmount || 0)
+
+    if (
+      !Number.isFinite(finalTaxAmount) ||
+      finalTaxAmount < 0 ||
+      finalTaxAmount > totalAmount
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid booking tax details.'
+      })
+    }
+
+    // Create booking only after successful payment
+    const booking = await Booking.create({
+      bookingId,
+      receiptNumber: generateReceiptNumber(),
+      propertyId: property._id,
+
+      razorpayOrderId: razorpay_order_id,
+      razorpayPaymentId: razorpay_payment_id,
+      razorpaySignature: razorpay_signature,
+
+      paymentMethod: 'razorpay',
+      currency: order.currency,
+
+      guest: {
+        name: guestName.trim(),
+        email: guestEmail.trim().toLowerCase(),
+        phone: guestPhone.trim(),
+        whatsapp: guestWhatsApp?.trim() || '',
+        address: guestAddress || '',
+        city: guestCity || '',
+        country: guestCountry || 'India'
+      },
+
+      checkIn: startDate,
+      checkOut: endDate,
+
+      dailyPricing: Array.isArray(dailyPricing) ? dailyPricing : [],
+
+      adults: adultCount,
+      children: childCount,
+
+      selectedMeals: Array.isArray(selectedMeals) ? selectedMeals : [],
+      specialRequests: specialRequests || '',
+
+      identityDocument: {
+        documentType: identityFile.metadata.documentType,
+        fileName: identityFile.filename,
+        storageKey: identityFile._id.toString(),
+        mimeType: identityFile.contentType || 'application/pdf',
+        uploadedAt: identityFile.metadata.uploadedAt || new Date()
+      },
+
+      baseAmount: Number((totalAmount - finalTaxAmount).toFixed(2)),
+      taxAmount: finalTaxAmount,
+      totalAmount,
+
+      paymentStatus: 'Paid',
+      bookingStatus: 'Confirmed',
+      paymentDate: payment.created_at
+        ? new Date(payment.created_at * 1000)
+        : new Date(),
+
+      holdExpiresAt: null
+    })
+
+    // Consume identity document after booking creation
+    await identityCollection.updateOne(
       {
-        _id: booking._id,
-        razorpayOrderId: razorpay_order_id,
-        paymentStatus: 'Pending',
-        bookingStatus: 'Pending'
+        _id: identityFile._id,
+        'metadata.claimToken': identityClaimToken,
+        'metadata.consumed': false
       },
       {
         $set: {
-          razorpayPaymentId: razorpay_payment_id,
-          razorpaySignature: razorpay_signature,
-          paymentStatus: 'Paid',
-          bookingStatus: 'Confirmed',
-          paymentDate: new Date(),
-          holdExpiresAt: null
+          'metadata.consumed': true,
+          'metadata.consumedAt': new Date()
+        },
+        $unset: {
+          'metadata.claimToken': ''
         }
-      },
-      { new: true }
+      }
     )
 
-    if (!updatedBooking) {
-      return res.status(409).json({
-        success: false,
-        message: 'Booking status changed. Please contact support.'
-      })
-    }
-
-    return res.status(200).json({
+    return res.status(201).json({
       success: true,
       message: 'Payment verified and booking confirmed successfully.',
       data: {
-        bookingId: updatedBooking.bookingId,
-        bookingStatus: updatedBooking.bookingStatus,
-        paymentStatus: updatedBooking.paymentStatus,
-        totalAmount: updatedBooking.totalAmount,
-        paymentId: updatedBooking.razorpayPaymentId,
-        paymentDate: updatedBooking.paymentDate,
-        createdAt: updatedBooking.createdAt
+        bookingId: booking.bookingId,
+        receiptNumber: booking.receiptNumber,
+        bookingStatus: booking.bookingStatus,
+        paymentStatus: booking.paymentStatus,
+        totalAmount: booking.totalAmount,
+        paymentId: booking.razorpayPaymentId,
+        paymentDate: booking.paymentDate,
+        createdAt: booking.createdAt
       }
     })
 
@@ -1385,7 +1556,7 @@ if (existingBooking) {
 
     return res.status(500).json({
       success: false,
-      message: 'Unable to verify payment.'
+      message: error.message || 'Unable to verify payment.'
     })
   }
 }
