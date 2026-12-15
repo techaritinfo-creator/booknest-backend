@@ -10,7 +10,7 @@ import {
   updateBooking
 } from '../controllers/bookingController.js'
 import uploadIdentityPDF from '../middleware/identityUpload.js'
-import { uploadIdentityDocument} from '../controllers/identityDocumentController.js'
+import { uploadIdentityDocument } from '../controllers/identityDocumentController.js'
 const router = express.Router()
 
 // Get all bookings (Admin)
