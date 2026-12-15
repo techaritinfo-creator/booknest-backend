@@ -147,7 +147,29 @@ const bookingSchema = new mongoose.Schema(
       type: String,
       default: ''
     },
-
+    identityDocument: {
+      documentType: {
+        type: String,
+        enum: ['aadhaar', 'passport', 'voter-id'],
+        default: null
+      },
+      fileName: {
+        type: String,
+        default: ''
+      },
+      storageKey: {
+        type: String,
+        default: ''
+      },
+      mimeType: {
+        type: String,
+        default: ''
+      },
+      uploadedAt: {
+        type: Date,
+        default: null
+      }
+    },
     baseAmount: {
       type: Number,
       default: 0
