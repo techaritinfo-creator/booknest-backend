@@ -672,6 +672,7 @@ export const createOrder = async (req, res) => {
         name: guestName.trim(),
         email: guestEmail.trim().toLowerCase(),
         phone: guestPhone.trim(),
+        whatsapp: guestWhatsApp?.trim() || '',
         address: guestAddress || '',
         city: guestCity || '',
         country: guestCountry || 'India'
