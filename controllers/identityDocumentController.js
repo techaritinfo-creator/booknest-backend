@@ -9,11 +9,10 @@ const encryptDocument = (buffer) => {
   const key = Buffer.from(process.env.IDENTITY_ENCRYPTION_KEY, 'hex')
 
   if (key.length !== 32) {
-    throw new Error('IDENTITY_ENCRYPTION_KEY must be a 32-byte hex key')
+    throw new Error('Invalid identity encryption key')
   }
 
   const iv = crypto.randomBytes(12)
-
   const cipher = crypto.createCipheriv(ALGORITHM, key, iv)
 
   const encrypted = Buffer.concat([
@@ -30,7 +29,7 @@ const encryptDocument = (buffer) => {
 
 export const uploadIdentityDocument = async (req, res) => {
   try {
-    const { documentType } = req.body
+    const { documentType, guestEmail } = req.body
 
     const allowedTypes = ['aadhaar', 'passport', 'voter-id']
 
@@ -38,6 +37,13 @@ export const uploadIdentityDocument = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'Invalid document type'
+      })
+    }
+
+    if (!guestEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid guest email is required'
       })
     }
 
@@ -51,10 +57,12 @@ export const uploadIdentityDocument = async (req, res) => {
         contentType: 'application/octet-stream',
         metadata: {
           documentType,
+          guestEmail: guestEmail.trim().toLowerCase(),
           iv,
           authTag,
           originalMimeType: 'application/pdf',
           uploadedAt: new Date(),
+          expiresAt: new Date(Date.now() + 30 * 60 * 1000),
           consumed: false
         }
       }
@@ -63,7 +71,7 @@ export const uploadIdentityDocument = async (req, res) => {
     Readable.from(encrypted).pipe(uploadStream)
 
     uploadStream.on('error', (error) => {
-      console.error('Identity document upload error:', error)
+      console.error('Identity upload error:', error)
 
       if (!res.headersSent) {
         res.status(500).json({
@@ -80,6 +88,7 @@ export const uploadIdentityDocument = async (req, res) => {
         uploadId: uploadStream.id.toString()
       })
     })
+
   } catch (error) {
     console.error('Identity document error:', error)
 
