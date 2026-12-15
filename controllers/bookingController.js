@@ -561,6 +561,13 @@ export const createOrder = async (req, res) => {
       })),
 
       specialRequests: specialRequests || '',
+      identityDocument: {
+      documentType: identityFile.metadata.documentType,
+      storageKey: identityFile._id.toString(),
+      fileName: identityFile.filename,
+      mimeType: 'application/pdf',
+      uploadedAt: identityFile.metadata.uploadedAt
+    },
 
       baseAmount: farmhouseAmount + foodTotal,
       taxAmount,
