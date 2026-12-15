@@ -367,46 +367,72 @@ export const createOrder = async (req, res) => {
     const bucket = getGridFSBucket()
     
     // Atomically claim identity document (one-time use)
-const identityCollection = mongoose.connection.db.collection(
-  'identityDocuments.files'
-)
-
-const claimResult = await identityCollection.updateOne(
-  {
-    _id: new mongoose.Types.ObjectId(identityUploadId),
-    'metadata.consumed': false,
-    'metadata.expiresAt': { $gt: new Date() },
-    'metadata.guestEmail': guestEmail.trim().toLowerCase()
-  },
-  {
-    $set: {
-      'metadata.consumed': true,
-      'metadata.consumedAt': new Date()
+    const identityCollection = mongoose.connection.db.collection(
+      'identityDocuments.files'
+    )
+    
+    const claimResult = await identityCollection.updateOne(
+      {
+        _id: new mongoose.Types.ObjectId(identityUploadId),
+        'metadata.consumed': false,
+        'metadata.expiresAt': { $gt: new Date() },
+        'metadata.guestEmail': guestEmail.trim().toLowerCase()
+      },
+      {
+        $set: {
+          'metadata.consumed': true,
+          'metadata.consumedAt': new Date()
+        }
+      }
+    )
+    
+    if (claimResult.modifiedCount !== 1) {
+      return res.status(400).json({
+        success: false,
+        message: 'Identity document is invalid, expired or already used. Please upload again.'
+      })
     }
-  }
-)
-
-if (claimResult.modifiedCount !== 1) {
-  return res.status(400).json({
-    success: false,
-    message: 'Identity document is invalid, expired or already used. Please upload again.'
-  })
-}
-
-const identityFiles = await bucket
-  .find({
-    _id: new mongoose.Types.ObjectId(identityUploadId)
-  })
-  .toArray()
-
-const identityFile = identityFiles[0]
-
-if (!identityFile) {
-  return res.status(400).json({
-    success: false,
-    message: 'Identity document not found. Please upload again.'
-  })
-}
+    
+    const identityFiles = await bucket
+      .find({
+        _id: new mongoose.Types.ObjectId(identityUploadId)
+      })
+      .toArray()
+    
+    const identityFile = identityFiles[0]
+    
+    if (!identityFile) {
+      return res.status(400).json({
+        success: false,
+        message: 'Identity document not found. Please upload again.'
+      })
+    }
+    // Atomically claim identity document for this booking order
+    const identityClaimToken = new mongoose.Types.ObjectId().toString()
+    
+    const claimResult = await mongoose.connection.db
+      .collection('identityDocuments.files')
+      .updateOne(
+        {
+          _id: identityFile._id,
+          'metadata.consumed': false,
+          'metadata.claimToken': { $exists: false },
+          'metadata.expiresAt': { $gt: new Date() },
+          'metadata.guestEmail': guestEmail.trim().toLowerCase()
+        },
+        {
+          $set: {
+            'metadata.claimToken': identityClaimToken
+          }
+        }
+      )
+    
+    if (claimResult.modifiedCount !== 1) {
+      return res.status(409).json({
+        success: false,
+        message: 'Identity document is already in use. Please upload it again.'
+      })
+    }    
     // 2. Validate dates
     if (
       !checkIn ||
