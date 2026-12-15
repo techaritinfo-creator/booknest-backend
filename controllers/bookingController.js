@@ -342,7 +342,8 @@ export const createOrder = async (req, res) => {
       adults,
       children,
       selectedMeals,
-      specialRequests
+      specialRequests,
+      identityUploadId
     } = req.body
 
     // 1. Validate guest details
@@ -352,7 +353,39 @@ export const createOrder = async (req, res) => {
         message: 'Guest name, email and phone are required.'
       })
     }
-
+    // Validate uploaded identity document
+    if (
+      !identityUploadId ||
+      !mongoose.Types.ObjectId.isValid(identityUploadId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please upload your identity document first.'
+      })
+    }
+    
+    const bucket = getGridFSBucket()
+    
+    const identityFiles = await bucket
+      .find({
+        _id: new mongoose.Types.ObjectId(identityUploadId)
+      })
+      .toArray()
+    
+    const identityFile = identityFiles[0]
+    
+    if (
+      !identityFile ||
+      !identityFile.metadata ||
+      identityFile.metadata.consumed !== false ||
+      new Date(identityFile.metadata.expiresAt) <= new Date() ||
+      identityFile.metadata.guestEmail !== guestEmail.trim().toLowerCase()
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Identity document is invalid or expired. Please upload again.'
+      })
+    }
     // 2. Validate dates
     if (
       !checkIn ||
