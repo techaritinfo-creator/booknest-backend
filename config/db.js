@@ -1,6 +1,5 @@
 
 import mongoose from 'mongoose'
-import { GridFSBucket } from 'mongodb'
 
 let gridFSBucket
 
@@ -10,13 +9,16 @@ const connectDB = async () => {
 
     console.log(`MongoDB Connected: ${connection.connection.host}`)
 
-    gridFSBucket = new GridFSBucket(connection.connection.db, {
-      bucketName: 'identityDocuments'
-    })
+    gridFSBucket = new mongoose.mongo.GridFSBucket(
+      connection.connection.db,
+      {
+        bucketName: 'identityDocuments'
+      }
+    )
 
     console.log('Identity Document GridFS initialized')
   } catch (error) {
-    console.error('MongoDB Connection Error:', error.message)
+    console.error('MongoDB Connection Error:', error)
     process.exit(1)
   }
 }
