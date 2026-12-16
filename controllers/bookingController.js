@@ -963,6 +963,7 @@ export const updateBooking = async (req, res) => {
 };
 
 
+
 // Create offline booking from admin dashboard
 export const createOfflineBooking = async (req, res) => {
   try {
@@ -1041,37 +1042,27 @@ export const createOfflineBooking = async (req, res) => {
         message: 'Invalid guest count.'
       })
     }
-    // Calculate Offline Food Total
-    const validOfflineFoodItems = Array.isArray(offlineFoodItems)
-      ? offlineFoodItems.map((item) => ({
-          packageName: String(item.packageName || '').trim(),
-          peopleCount: Number(item.peopleCount),
-          amount: Number(item.amount)
-        }))
-      : []
-          const foodTotal = Number(
-            validOfflineFoodItems.reduce((sum, item) => sum + item.amount, 0).toFixed(2)
-          )
+
     // Validate offline food packages
     const allowedFoodPackages = [
       'Only Snacks and Dinner',
       'Breakfast, Snacks and Dinner',
       'All Meals'
     ]
-    
+
     if (!Array.isArray(offlineFoodItems)) {
       return res.status(400).json({
         success: false,
         message: 'Invalid food package selection.'
       })
     }
-    
+
     const validOfflineFoodItems = offlineFoodItems.map(item => ({
       packageName: String(item.packageName || '').trim(),
       peopleCount: Number(item.peopleCount),
       amount: Number(item.amount)
     }))
-    
+
     const hasInvalidFoodItem = validOfflineFoodItems.some(item =>
       !allowedFoodPackages.includes(item.packageName) ||
       !Number.isInteger(item.peopleCount) ||
@@ -1079,18 +1070,19 @@ export const createOfflineBooking = async (req, res) => {
       !Number.isFinite(item.amount) ||
       item.amount <= 0
     )
-    
+
     const hasDuplicatePackages =
       new Set(validOfflineFoodItems.map(item => item.packageName)).size !==
       validOfflineFoodItems.length
-    
+
     if (hasInvalidFoodItem || hasDuplicatePackages) {
       return res.status(400).json({
         success: false,
         message: 'Please provide valid food package details and amounts.'
       })
     }
-    
+
+    // Calculate offline food total
     const foodTotal = Number(
       validOfflineFoodItems.reduce(
         (sum, item) => sum + item.amount,
@@ -1098,14 +1090,18 @@ export const createOfflineBooking = async (req, res) => {
       ).toFixed(2)
     )
 
-    // Validate booking amount and paid amount
+    // Validate farmhouse amount and calculate total booking amount
     const farmhouseAmount = Number(totalAmount)
+
     const bookingAmount = Number(
       (farmhouseAmount + foodTotal).toFixed(2)
     )
+
     const paidAmount = Number(amountPaid)
 
     if (
+      !Number.isFinite(farmhouseAmount) ||
+      farmhouseAmount <= 0 ||
       !Number.isFinite(bookingAmount) ||
       bookingAmount <= 0 ||
       !Number.isFinite(paidAmount) ||
@@ -1124,16 +1120,17 @@ export const createOfflineBooking = async (req, res) => {
       })
     }
 
-    // Calculate due amount on backend
+    // Calculate due amount
     const finalAmount = Number(bookingAmount.toFixed(2))
     const finalPaidAmount = Number(paidAmount.toFixed(2))
+
     const dueAmount = Number(
       (finalAmount - finalPaidAmount).toFixed(2)
     )
 
     // Determine payment status
-   const paymentStatus =
-  dueAmount === 0 ? 'Paid' : 'Partially Paid'
+    const paymentStatus =
+      dueAmount === 0 ? 'Paid' : 'Partially Paid'
 
     // Payment date validation
     if (isNaN(new Date(paymentDate).getTime())) {
@@ -1242,34 +1239,34 @@ export const createOfflineBooking = async (req, res) => {
       : []
 
     // Validate uploaded identity document
-if (
-  !identityUploadId ||
-  !mongoose.Types.ObjectId.isValid(identityUploadId)
-) {
-  return res.status(400).json({
-    success: false,
-    message: 'Please upload the guest identity document first.'
-  })
-}
+    if (
+      !identityUploadId ||
+      !mongoose.Types.ObjectId.isValid(identityUploadId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please upload the guest identity document first.'
+      })
+    }
 
-const identityCollection = mongoose.connection.db.collection(
-  'identityDocuments.files'
-)
+    const identityCollection = mongoose.connection.db.collection(
+      'identityDocuments.files'
+    )
 
-const identityFile = await identityCollection.findOne({
-  _id: new mongoose.Types.ObjectId(identityUploadId),
-  'metadata.consumed': false,
-  'metadata.claimToken': { $exists: false },
-  'metadata.expiresAt': { $gt: new Date() },
-  'metadata.guestEmail': guestEmail.trim().toLowerCase()
-})
+    const identityFile = await identityCollection.findOne({
+      _id: new mongoose.Types.ObjectId(identityUploadId),
+      'metadata.consumed': false,
+      'metadata.claimToken': { $exists: false },
+      'metadata.expiresAt': { $gt: new Date() },
+      'metadata.guestEmail': guestEmail.trim().toLowerCase()
+    })
 
-if (!identityFile) {
-  return res.status(400).json({
-    success: false,
-    message: 'Identity document is invalid or expired. Please upload again.'
-  })
-}
+    if (!identityFile) {
+      return res.status(400).json({
+        success: false,
+        message: 'Identity document is invalid or expired. Please upload again.'
+      })
+    }
 
     // Create offline booking
     const booking = await Booking.create({
