@@ -287,7 +287,12 @@ const bookingSchema = new mongoose.Schema(
 payments: {
   type: [paymentEntrySchema],
   default: []
+},    
+amountAdjustments: {
+  type: [amountAdjustmentSchema],
+  default: []
 },
+
 
     paymentStatus: {
       type: String,
