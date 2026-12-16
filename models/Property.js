@@ -93,6 +93,15 @@ const propertySchema = new mongoose.Schema(
       type: String,
       default: ''
     },
+    termsAndConditions: {
+      type: String,
+      default: ''
+    },
+
+    bookingRefundPolicy: {
+      type: String,
+      default: ''
+    },
 
     isActive: {
       type: Boolean,
