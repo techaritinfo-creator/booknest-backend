@@ -779,7 +779,8 @@ export const updateBooking = async (req, res) => {
       checkOut,
       adults,
       children,
-      totalAmount
+      totalAmount,
+      adjustmentReason
     } = req.body;
 
     // Find existing booking
