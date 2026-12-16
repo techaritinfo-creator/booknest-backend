@@ -929,7 +929,15 @@ export const updateBooking = async (req, res) => {
           checkOut: endDate,
           adults: adultCount,
           children: childCount,
-          totalAmount: bookingAmount
+          totalAmount: bookingAmount,
+          amountPaid: Number(booking.amountPaid || 0),
+          dueAmount: Number(
+            Math.max(0, bookingAmount - Number(booking.amountPaid || 0)).toFixed(2)
+          ),
+          paymentStatus:
+            bookingAmount <= Number(booking.amountPaid || 0)
+              ? 'Paid'
+              : 'Partially Paid'
         }
       },
       {
