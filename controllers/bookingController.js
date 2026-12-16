@@ -981,6 +981,7 @@ export const createOfflineBooking = async (req, res) => {
       adults,
       children,
       specialRequests,
+      offlineFoodItems = [],
       paymentMethod,
       narration = '',
       totalAmount,
@@ -1040,9 +1041,23 @@ export const createOfflineBooking = async (req, res) => {
         message: 'Invalid guest count.'
       })
     }
+    // Calculate Offline Food Total
+    const validOfflineFoodItems = Array.isArray(offlineFoodItems)
+      ? offlineFoodItems.map((item) => ({
+          packageName: String(item.packageName || '').trim(),
+          peopleCount: Number(item.peopleCount),
+          amount: Number(item.amount)
+        }))
+      : []
+          const foodTotal = Number(
+            validOfflineFoodItems.reduce((sum, item) => sum + item.amount, 0).toFixed(2)
+          )
 
     // Validate booking amount and paid amount
-    const bookingAmount = Number(totalAmount)
+    const farmhouseAmount = Number(totalAmount)
+    const bookingAmount = Number(
+      (farmhouseAmount + foodTotal).toFixed(2)
+    )
     const paidAmount = Number(amountPaid)
 
     if (
