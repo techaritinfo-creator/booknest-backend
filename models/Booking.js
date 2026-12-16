@@ -23,6 +23,26 @@ const paymentEntrySchema = new mongoose.Schema(
   },
   { timestamps: true }
 )
+const offlineFoodItemSchema = new mongoose.Schema(
+  {
+    packageName: {
+      type: String,
+      required: true,
+      trim: true
+    },
+    peopleCount: {
+      type: Number,
+      required: true,
+      min: 1
+    },
+    amount: {
+      type: Number,
+      required: true,
+      min: 0
+    }
+  },
+  { _id: true }
+)
 
 const bookingSchema = new mongoose.Schema(
   {
@@ -235,26 +255,7 @@ payments: {
   type: [paymentEntrySchema],
   default: []
 },
- const offlineFoodItemSchema = new mongoose.Schema(
-  {
-    packageName: {
-      type: String,
-      required: true,
-      trim: true
-    },
-    peopleCount: {
-      type: Number,
-      required: true,
-      min: 1
-    },
-    amount: {
-      type: Number,
-      required: true,
-      min: 0
-    }
-  },
-  { _id: true }
-)
+
     paymentStatus: {
       type: String,
       enum: ['Pending', 'Processing', 'Paid', 'Partially Paid', 'Failed', 'Refunded'],
