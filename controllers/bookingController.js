@@ -1173,6 +1173,36 @@ export const createOfflineBooking = async (req, res) => {
         }]
       : []
 
+    // Validate uploaded identity document
+if (
+  !identityUploadId ||
+  !mongoose.Types.ObjectId.isValid(identityUploadId)
+) {
+  return res.status(400).json({
+    success: false,
+    message: 'Please upload the guest identity document first.'
+  })
+}
+
+const identityCollection = mongoose.connection.db.collection(
+  'identityDocuments.files'
+)
+
+const identityFile = await identityCollection.findOne({
+  _id: new mongoose.Types.ObjectId(identityUploadId),
+  'metadata.consumed': false,
+  'metadata.claimToken': { $exists: false },
+  'metadata.expiresAt': { $gt: new Date() },
+  'metadata.guestEmail': guestEmail.trim().toLowerCase()
+})
+
+if (!identityFile) {
+  return res.status(400).json({
+    success: false,
+    message: 'Identity document is invalid or expired. Please upload again.'
+  })
+}
+
     // Create offline booking
     const booking = await Booking.create({
       bookingId: `BN${Date.now()}`,
