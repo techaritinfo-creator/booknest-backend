@@ -1236,7 +1236,11 @@ if (!identityFile) {
       specialRequests: specialRequests || '',
 
       identityDocument: {
-        documentType: identityDocumentType || null
+        documentType: identityFile.metadata.documentType,
+        fileName: identityFile.filename,
+        storageKey: identityFile._id.toString(),
+        mimeType: identityFile.metadata.originalMimeType || 'application/pdf',
+        uploadedAt: identityFile.metadata.uploadedAt || new Date()
       },
 
       baseAmount: finalAmount,
