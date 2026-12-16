@@ -1255,6 +1255,8 @@ if (!identityFile) {
       children: childCount,
 
       selectedMeals: [],
+      offlineFoodItems: validOfflineFoodItems,
+      foodTotal,
 
       specialRequests: specialRequests || '',
 
