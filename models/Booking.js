@@ -49,6 +49,34 @@ const offlineFoodItemSchema = new mongoose.Schema(
   { _id: true }
 )
 
+const amountAdjustmentSchema = new mongoose.Schema(
+  {
+    previousAmount: {
+      type: Number,
+      required: true,
+      min: 0
+    },
+    newAmount: {
+      type: Number,
+      required: true,
+      min: 0
+    },
+    changeAmount: {
+      type: Number,
+      required: true
+    },
+    reason: {
+      type: String,
+      required: true,
+      trim: true
+    },
+    adjustedAt: {
+      type: Date,
+      default: Date.now
+    }
+  },
+  { _id: true }
+)
 const bookingSchema = new mongoose.Schema(
   {
     bookingId: {
