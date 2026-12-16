@@ -967,6 +967,7 @@ export const createOfflineBooking = async (req, res) => {
       guestCity,
       guestCountry,
       identityDocumentType,
+      identityUploadId,
       checkIn,
       checkOut,
       adults,
