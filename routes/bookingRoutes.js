@@ -22,5 +22,6 @@ router.post('/create-order', createOrder)
 router.post('/create-offline', authMiddleware, createOfflineBooking)
 router.post('/verify-payment', verifyPayment)
 router.post('/upload-identity',uploadIdentityPDF,uploadIdentityDocument)
+router.post('/upload-identity-offline',authMiddleware,uploadIdentityPDF,uploadIdentityDocument)
 
 export default router
