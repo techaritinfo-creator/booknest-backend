@@ -15,6 +15,11 @@ const paymentEntrySchema = new mongoose.Schema(
       enum: ['cash', 'upi', 'bank-transfer', 'other'],
       required: true
     },
+    transactionId: {
+      type: String,
+      default: '',
+      trim: true
+    },
     narration: {
       type: String,
       default: '',
