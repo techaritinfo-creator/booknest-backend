@@ -203,6 +203,11 @@ const bookingSchema = new mongoose.Schema(
       type: Number,
       default: 0
     },
+    foodTotal: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
 
     taxAmount: {
       type: Number,
