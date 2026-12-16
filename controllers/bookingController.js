@@ -1052,6 +1052,51 @@ export const createOfflineBooking = async (req, res) => {
           const foodTotal = Number(
             validOfflineFoodItems.reduce((sum, item) => sum + item.amount, 0).toFixed(2)
           )
+    // Validate offline food packages
+    const allowedFoodPackages = [
+      'Only Snacks and Dinner',
+      'Breakfast, Snacks and Dinner',
+      'All Meals'
+    ]
+    
+    if (!Array.isArray(offlineFoodItems)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid food package selection.'
+      })
+    }
+    
+    const validOfflineFoodItems = offlineFoodItems.map(item => ({
+      packageName: String(item.packageName || '').trim(),
+      peopleCount: Number(item.peopleCount),
+      amount: Number(item.amount)
+    }))
+    
+    const hasInvalidFoodItem = validOfflineFoodItems.some(item =>
+      !allowedFoodPackages.includes(item.packageName) ||
+      !Number.isInteger(item.peopleCount) ||
+      item.peopleCount < 1 ||
+      !Number.isFinite(item.amount) ||
+      item.amount <= 0
+    )
+    
+    const hasDuplicatePackages =
+      new Set(validOfflineFoodItems.map(item => item.packageName)).size !==
+      validOfflineFoodItems.length
+    
+    if (hasInvalidFoodItem || hasDuplicatePackages) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide valid food package details and amounts.'
+      })
+    }
+    
+    const foodTotal = Number(
+      validOfflineFoodItems.reduce(
+        (sum, item) => sum + item.amount,
+        0
+      ).toFixed(2)
+    )
 
     // Validate booking amount and paid amount
     const farmhouseAmount = Number(totalAmount)
