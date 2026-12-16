@@ -917,35 +917,79 @@ export const updateBooking = async (req, res) => {
       });
     }
 
-    // Update booking details
+    
+    // Calculate payment amounts
+    const previousAmount = Number(booking.totalAmount || 0)
+    const currentPaid = Number(booking.amountPaid || 0)
+
+    // Prevent booking amount from going below the amount already paid
+    if (bookingAmount < currentPaid) {
+      return res.status(400).json({
+        success: false,
+        message: 'New booking amount cannot be less than the amount already paid.'
+      })
+    }
+
+    const amountChanged = bookingAmount !== previousAmount
+
+    // Adjustment reason is required when booking amount changes
+    if (amountChanged && !adjustmentReason?.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a reason for the amount adjustment.'
+      })
+    }
+
+    const updatedDue = Number(
+      Math.max(0, bookingAmount - currentPaid).toFixed(2)
+    )
+
+    const updatedPaymentStatus =
+      updatedDue === 0
+        ? 'Paid'
+        : currentPaid > 0
+          ? 'Partially Paid'
+          : 'Pending'
+
+    const updateData = {
+      $set: {
+        'guest.name': guestName.trim(),
+        'guest.email': guestEmail.trim().toLowerCase(),
+        'guest.phone': guestPhone.trim(),
+        checkIn: startDate,
+        checkOut: endDate,
+        adults: adultCount,
+        children: childCount,
+        totalAmount: bookingAmount,
+        amountPaid: currentPaid,
+        dueAmount: updatedDue,
+        paymentStatus: updatedPaymentStatus
+      }
+    }
+
+    // Save amount adjustment history only when amount changes
+    if (amountChanged) {
+      updateData.$push = {
+        amountAdjustments: {
+          previousAmount,
+          newAmount: bookingAmount,
+          changeAmount: Number(
+            (bookingAmount - previousAmount).toFixed(2)
+          ),
+          reason: adjustmentReason.trim(),
+          adjustedAt: new Date()
+        }
+      }
+    }
+
     const updatedBooking = await Booking.findByIdAndUpdate(
       booking._id,
-      {
-        $set: {
-          'guest.name': guestName.trim(),
-          'guest.email': guestEmail.trim().toLowerCase(),
-          'guest.phone': guestPhone.trim(),
-          checkIn: startDate,
-          checkOut: endDate,
-          adults: adultCount,
-          children: childCount,
-          totalAmount: bookingAmount,
-          amountPaid: Number(booking.amountPaid || 0),
-          dueAmount: Number(
-            Math.max(0, bookingAmount - Number(booking.amountPaid || 0)).toFixed(2)
-          ),
-          paymentStatus:
-            bookingAmount <= Number(booking.amountPaid || 0)
-              ? 'Paid'
-              : 'Partially Paid'
-        }
-      },
+      updateData,
       {
         new: true,
         runValidators: true
       }
-    );
-
+    )
     return res.status(200).json({
       success: true,
       message: 'Booking updated successfully.',
