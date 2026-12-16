@@ -226,6 +226,26 @@ payments: {
   type: [paymentEntrySchema],
   default: []
 },
+    const offlineFoodItemSchema = new mongoose.Schema(
+  {
+    itemName: {
+      type: String,
+      required: true,
+      trim: true
+    },
+    quantity: {
+      type: Number,
+      required: true,
+      min: 1
+    },
+    amount: {
+      type: Number,
+      required: true,
+      min: 0
+    }
+  },
+  { _id: true }
+)
 
     paymentStatus: {
       type: String,
