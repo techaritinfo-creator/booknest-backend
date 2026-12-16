@@ -1515,7 +1515,10 @@ export const verifyPayment = async (req, res) => {
       baseAmount: Number((totalAmount - finalTaxAmount).toFixed(2)),
       taxAmount: finalTaxAmount,
       totalAmount,
-
+      
+      amountPaid: totalAmount,
+      dueAmount: 0,
+      
       paymentStatus: 'Paid',
       bookingStatus: 'Confirmed',
 
