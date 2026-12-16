@@ -962,7 +962,164 @@ export const updateBooking = async (req, res) => {
   }
 };
 
+// Add payment to an existing booking
+export const addBookingPayment = async (req, res) => {
+  try {
+    const { id } = req.params
 
+    const {
+      amount,
+      paymentDate,
+      paymentMethod,
+      transactionId = '',
+      narration = ''
+    } = req.body
+
+    // Validate required fields
+    if (
+      amount === undefined ||
+      amount === null ||
+      amount === '' ||
+      !paymentDate ||
+      !paymentMethod
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide amount, payment date and payment method.'
+      })
+    }
+
+    // Validate payment amount
+    const paymentAmount = Number(amount)
+
+    if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter a valid payment amount.'
+      })
+    }
+
+    // Validate payment method
+    const allowedMethods = [
+      'cash',
+      'upi',
+      'bank-transfer',
+      'other'
+    ]
+
+    if (!allowedMethods.includes(paymentMethod)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid payment method.'
+      })
+    }
+
+    // Validate payment date
+    const selectedPaymentDate = new Date(paymentDate)
+
+    if (Number.isNaN(selectedPaymentDate.getTime())) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid payment date.'
+      })
+    }
+
+    if (selectedPaymentDate > new Date()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Payment date cannot be in the future.'
+      })
+    }
+
+    // Find booking
+    const booking = await Booking.findById(id)
+
+    if (!booking) {
+      return res.status(404).json({
+        success: false,
+        message: 'Booking not found.'
+      })
+    }
+
+    // Only confirmed or completed bookings can receive payments
+    if (!['Confirmed', 'Completed'].includes(booking.bookingStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Payment can only be added to confirmed or completed bookings.'
+      })
+    }
+
+    const currentPaid = Number(booking.amountPaid || 0)
+    const totalAmount = Number(booking.totalAmount || 0)
+    const currentDue = Number(
+      (totalAmount - currentPaid).toFixed(2)
+    )
+
+    if (currentDue <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'This booking is already fully paid.'
+      })
+    }
+
+    if (paymentAmount > currentDue) {
+      return res.status(400).json({
+        success: false,
+        message: `Payment cannot exceed the pending amount of ${currentDue}.`
+      })
+    }
+
+    // Calculate updated payment amounts
+    const updatedPaid = Number(
+      (currentPaid + paymentAmount).toFixed(2)
+    )
+
+    const updatedDue = Number(
+      (totalAmount - updatedPaid).toFixed(2)
+    )
+
+    const updatedPaymentStatus =
+      updatedDue === 0 ? 'Paid' : 'Partially Paid'
+
+    // Add payment entry without removing previous entries
+    booking.payments.push({
+      amount: paymentAmount,
+      paymentDate: selectedPaymentDate,
+      paymentMethod,
+      transactionId: String(transactionId || '').trim(),
+      narration: String(narration || '').trim()
+    })
+
+    booking.amountPaid = updatedPaid
+    booking.dueAmount = updatedDue
+    booking.paymentStatus = updatedPaymentStatus
+    booking.paymentDate = selectedPaymentDate
+
+    await booking.save()
+
+    return res.status(200).json({
+      success: true,
+      message: 'Payment added successfully.',
+      data: {
+        bookingId: booking.bookingId,
+        receiptNumber: booking.receiptNumber,
+        totalAmount: booking.totalAmount,
+        amountPaid: booking.amountPaid,
+        dueAmount: booking.dueAmount,
+        paymentStatus: booking.paymentStatus,
+        payments: booking.payments
+      }
+    })
+
+  } catch (error) {
+    console.error('Add Booking Payment Error:', error)
+
+    return res.status(500).json({
+      success: false,
+      message: error.message || 'Unable to add payment.'
+    })
+  }
+}
 
 // Create offline booking from admin dashboard
 export const createOfflineBooking = async (req, res) => {
