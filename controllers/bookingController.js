@@ -1794,7 +1794,17 @@ export const verifyPayment = async (req, res) => {
       paymentDate: payment.created_at
         ? new Date(payment.created_at * 1000)
         : new Date(),
-
+            payments: [
+        {
+          amount: totalAmount,
+          paymentDate: payment.created_at
+            ? new Date(payment.created_at * 1000)
+            : new Date(),
+          paymentMethod: 'razorpay',
+          transactionId: razorpay_payment_id,
+          narration: 'Online payment through Razorpay'
+        }
+      ],
       holdExpiresAt: null
     })
 
