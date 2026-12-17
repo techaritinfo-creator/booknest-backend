@@ -1007,6 +1007,225 @@ export const updateBooking = async (req, res) => {
   }
 };
 
+// Extend checkout date for an existing booking
+export const extendCheckout = async (req, res) => {
+  try {
+    const { id } = req.params
+    const { newCheckOut, additionalAmount } = req.body
+
+    const booking = await Booking.findById(id)
+
+    if (!booking) {
+      return res.status(404).json({
+        success: false,
+        message: 'Booking not found.'
+      })
+    }
+
+    if (!['Confirmed', 'Completed'].includes(booking.bookingStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Only confirmed or completed bookings can be extended.'
+      })
+    }
+
+    if (!newCheckOut) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please select a new checkout date.'
+      })
+    }
+
+    const oldCheckOut = new Date(booking.checkOut)
+    const newEndDate = new Date(`${newCheckOut}T00:00:00.000Z`)
+
+    if (
+      Number.isNaN(newEndDate.getTime()) ||
+      newEndDate.toISOString().slice(0, 10) !== newCheckOut ||
+      newEndDate <= oldCheckOut
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'New checkout date must be after the existing checkout date.'
+      })
+    }
+
+    // Check manually blocked dates
+    const blockedDates = await Availability.find({
+      propertyId: booking.propertyId,
+      date: {
+        $gte: oldCheckOut,
+        $lt: newEndDate
+      },
+      status: 'blocked'
+    })
+
+    if (blockedDates.length > 0) {
+      return res.status(409).json({
+        success: false,
+        message: 'Selected date is not available. The date is blocked.'
+      })
+    }
+
+    // Check other bookings and active holds
+    const existingBooking = await Booking.findOne({
+      _id: { $ne: booking._id },
+      propertyId: booking.propertyId,
+      checkIn: { $lt: newEndDate },
+      checkOut: { $gt: oldCheckOut },
+      $or: [
+        {
+          bookingStatus: {
+            $in: ['Confirmed', 'Completed']
+          }
+        },
+        {
+          bookingStatus: 'Pending',
+          holdExpiresAt: { $gt: new Date() }
+        }
+      ]
+    })
+
+    if (existingBooking) {
+      return res.status(409).json({
+        success: false,
+        message: 'Selected date is not available. Already booked.'
+      })
+    }
+
+    // Calculate additional nights
+    const addedNights = Math.round(
+      (newEndDate.getTime() - oldCheckOut.getTime()) /
+      (1000 * 60 * 60 * 24)
+    )
+
+    let additionalFarmhouseAmount = 0
+    let updatedDailyPricing = [...(booking.dailyPricing || [])]
+
+    if (booking.paymentMethod === 'razorpay') {
+      // Online booking: Fetch rates from Pricing Management
+      const extraDailyPricing = await calculateDailyPricing(
+        booking.propertyId,
+        oldCheckOut.toISOString().slice(0, 10),
+        newCheckOut,
+        booking.adults
+      )
+
+      additionalFarmhouseAmount = extraDailyPricing.reduce(
+        (sum, day) => sum + Number(day.amount),
+        0
+      )
+
+      updatedDailyPricing = [
+        ...updatedDailyPricing,
+        ...extraDailyPricing
+      ]
+    } else {
+      // Offline booking: Admin enters additional farmhouse amount
+      additionalFarmhouseAmount = Number(additionalAmount)
+
+      if (
+        !Number.isFinite(additionalFarmhouseAmount) ||
+        additionalFarmhouseAmount <= 0
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please enter a valid additional farmhouse amount.'
+        })
+      }
+    }
+
+    // Recalculate farmhouse amount and subtotal
+    const updatedBaseAmount = Number(
+      (
+        Number(booking.baseAmount || 0) +
+        additionalFarmhouseAmount
+      ).toFixed(2)
+    )
+
+    const foodTotal = Number(booking.foodTotal || 0)
+
+    const subtotal =
+      booking.paymentMethod === 'razorpay'
+        ? updatedBaseAmount + foodTotal
+        : updatedBaseAmount
+
+    // Recalculate taxes using active tax settings
+    const activeTaxes = await Tax.find({ active: true })
+
+    const totalNights = Math.round(
+      (newEndDate.getTime() -
+        new Date(booking.checkIn).getTime()) /
+      (1000 * 60 * 60 * 24)
+    )
+
+    const taxAmount = Number(
+      activeTaxes.reduce((sum, tax) => {
+        const value = Number(tax.value)
+
+        const amount =
+          tax.unit === 'Percentage'
+            ? subtotal * value / 100
+            : value * totalNights
+
+        return sum + amount
+      }, 0).toFixed(2)
+    )
+
+    const updatedTotalAmount = Number(
+      (subtotal + taxAmount).toFixed(2)
+    )
+
+    // Recalculate payment balance
+    const amountPaid = Number(booking.amountPaid || 0)
+
+    const dueAmount = Number(
+      Math.max(0, updatedTotalAmount - amountPaid).toFixed(2)
+    )
+
+    const paymentStatus =
+      dueAmount === 0
+        ? 'Paid'
+        : amountPaid > 0
+          ? 'Partially Paid'
+          : 'Pending'
+
+    // Save extension history and update booking
+    booking.checkoutExtensions.push({
+      previousCheckOut: booking.checkOut,
+      newCheckOut: newEndDate,
+      addedNights,
+      additionalAmount: additionalFarmhouseAmount,
+      extendedAt: new Date()
+    })
+
+    booking.checkOut = newEndDate
+    booking.dailyPricing = updatedDailyPricing
+    booking.baseAmount = updatedBaseAmount
+    booking.taxAmount = taxAmount
+    booking.totalAmount = updatedTotalAmount
+    booking.amountPaid = amountPaid
+    booking.dueAmount = dueAmount
+    booking.paymentStatus = paymentStatus
+
+    await booking.save()
+
+    return res.status(200).json({
+      success: true,
+      message: 'Checkout date extended successfully.',
+      data: booking
+    })
+
+  } catch (error) {
+    console.error('Extend Checkout Error:', error)
+
+    return res.status(500).json({
+      success: false,
+      message: error.message || 'Unable to extend checkout date.'
+    })
+  }
+}
+
 // Add payment to an existing booking
 export const addBookingPayment = async (req, res) => {
   try {
