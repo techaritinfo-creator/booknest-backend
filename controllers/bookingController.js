@@ -1951,7 +1951,6 @@ export const verifyPayment = async (req, res) => {
     // 8. Prepare booking amounts and dates
     const totalAmount = Number(order.amount) / 100
     const finalTaxAmount = Number(taxAmount || 0)
-
     if (
       !Number.isFinite(finalTaxAmount) ||
       finalTaxAmount < 0 ||
@@ -1959,6 +1958,25 @@ export const verifyPayment = async (req, res) => {
     ) {
       throw new Error('Invalid tax amount.')
     }
+    // Create historical tax snapshot for this booking
+      const activeTaxes = await Tax.find({ active: true })
+      
+      const bookingSubtotal = Number(
+        (
+          dailyPricing.reduce(
+            (sum, day) => sum + Number(day.amount || 0),
+            0
+          ) + Number(foodResult.foodTotal || 0)
+        ).toFixed(2)
+      )
+      
+      const bookingNights = dailyPricing.length
+      
+      const savedTaxBreakdown = createTaxSnapshot(
+        activeTaxes,
+        bookingSubtotal,
+        bookingNights
+      )
 
     const startDate = new Date(`${checkIn}T00:00:00.000Z`)
     const endDate = new Date(`${checkOut}T00:00:00.000Z`)
@@ -2013,6 +2031,7 @@ export const verifyPayment = async (req, res) => {
       ),
       foodTotal: Number(foodResult.foodTotal || 0),
       taxAmount: finalTaxAmount,
+      taxBreakdown: savedTaxBreakdown,
       totalAmount,
       
       amountPaid: totalAmount,
