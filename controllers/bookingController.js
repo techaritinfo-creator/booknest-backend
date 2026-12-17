@@ -1067,24 +1067,13 @@ export const extendCheckout = async (req, res) => {
       })
     }
 
-    // Check other bookings and active holds
-    const existingBooking = await Booking.findOne({
-      _id: { $ne: booking._id },
-      propertyId: booking.propertyId,
-      checkIn: { $lt: newEndDate },
-      checkOut: { $gt: oldCheckOut },
-      $or: [
-        {
-          bookingStatus: {
-            $in: ['Confirmed', 'Completed']
-          }
-        },
-        {
-          bookingStatus: 'Pending',
-          holdExpiresAt: { $gt: new Date() }
-        }
-      ]
-    })
+   const existingBooking = await Booking.findOne({
+    _id: { $ne: booking._id },
+    propertyId: booking.propertyId,
+    checkIn: { $lt: newEndDate },
+    checkOut: { $gt: oldCheckOut },
+    bookingStatus: 'Confirmed'
+  })
 
     if (existingBooking) {
       return res.status(409).json({
