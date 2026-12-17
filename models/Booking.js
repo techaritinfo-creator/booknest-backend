@@ -294,7 +294,37 @@ const bookingSchema = new mongoose.Schema(
       type: Number,
       default: 0
     },
-
+    taxBreakdown: [
+      {
+        taxId: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: 'Tax',
+          default: null
+        },
+        name: {
+          type: String,
+          required: true
+        },
+        description: {
+          type: String,
+          default: ''
+        },
+        value: {
+          type: Number,
+          required: true
+        },
+        unit: {
+          type: String,
+          enum: ['Percentage', 'Fixed Amount'],
+          required: true
+        },
+        amount: {
+          type: Number,
+          required: true,
+          min: 0
+        }
+      }
+    ],
     totalAmount: {
       type: Number,
       required: true,
