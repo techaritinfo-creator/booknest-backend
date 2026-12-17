@@ -77,6 +77,34 @@ const amountAdjustmentSchema = new mongoose.Schema(
   },
   { _id: true }
 )
+
+const checkoutExtensionSchema = new mongoose.Schema(
+  {
+    previousCheckOut: {
+      type: Date,
+      required: true
+    },
+    newCheckOut: {
+      type: Date,
+      required: true
+    },
+    addedNights: {
+      type: Number,
+      required: true,
+      min: 1
+    },
+    additionalAmount: {
+      type: Number,
+      required: true,
+      min: 0
+    },
+    extendedAt: {
+      type: Date,
+      default: Date.now
+    }
+  },
+  { _id: true }
+)
 const bookingSchema = new mongoose.Schema(
   {
     bookingId: {
