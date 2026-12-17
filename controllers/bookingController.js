@@ -1143,12 +1143,7 @@ export const extendCheckout = async (req, res) => {
       ).toFixed(2)
     )
 
-    const foodTotal = Number(booking.foodTotal || 0)
-
-    const subtotal =
-      booking.paymentMethod === 'razorpay'
-        ? updatedBaseAmount + foodTotal
-        : updatedBaseAmount
+    const subtotal = updatedBaseAmount
 
     // Recalculate taxes using active tax settings
     const activeTaxes = await Tax.find({ active: true })
