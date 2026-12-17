@@ -9,7 +9,8 @@ import {
   verifyPayment,
   updateBooking,
   addBookingPayment,
-  extendCheckout
+  extendCheckout,
+  getBookingReceipt
 } from '../controllers/bookingController.js'
 import uploadIdentityPDF from '../middleware/identityUpload.js'
 import { uploadIdentityDocument } from '../controllers/identityDocumentController.js'
@@ -18,6 +19,7 @@ const router = express.Router()
 // Get all bookings (Admin)
 router.get('/', authMiddleware, getAllBookings)
 router.get('/payments', authMiddleware, getAllPayments)
+router.get('/:id/receipt', authMiddleware, getBookingReceipt)
 router.put('/:id', authMiddleware, updateBooking)
 router.post('/:id/add-payment', authMiddleware, addBookingPayment)
 router.post('/:id/extend-checkout', authMiddleware, extendCheckout)
