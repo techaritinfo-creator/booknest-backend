@@ -312,16 +312,18 @@ const bookingSchema = new mongoose.Schema(
       min: 0
     },
 
-payments: {
-  type: [paymentEntrySchema],
-  default: []
-},    
-amountAdjustments: {
-  type: [amountAdjustmentSchema],
-  default: []
-},
-
-
+    payments: {
+      type: [paymentEntrySchema],
+      default: []
+    },    
+    amountAdjustments: {
+      type: [amountAdjustmentSchema],
+      default: []
+    },
+    checkoutExtensions: {
+      type: [checkoutExtensionSchema],
+      default: []
+    },
     paymentStatus: {
       type: String,
       enum: ['Pending', 'Processing', 'Paid', 'Partially Paid', 'Failed', 'Refunded'],
