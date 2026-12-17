@@ -1744,8 +1744,9 @@ export const createOfflineBooking = async (req, res) => {
         uploadedAt: identityFile.metadata.uploadedAt || new Date()
       },
 
-      baseAmount: finalAmount,
+      baseAmount: Number(farmhouseAmount.toFixed(2)),
       taxAmount: 0,
+      taxBreakdown: [],
       totalAmount: finalAmount,
 
       amountPaid: finalPaidAmount,
