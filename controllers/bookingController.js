@@ -1955,35 +1955,45 @@ export const verifyPayment = async (req, res) => {
     // 7. Get complete food details from database
     const foodResult = await calculateFoodTotal(selectedMeals || [])
 
-    // 8. Prepare booking amounts and dates
+    // 8. Prepare booking amounts and restore original tax snapshot
     const totalAmount = Number(order.amount) / 100
-    const finalTaxAmount = Number(taxAmount || 0)
-    if (
-      !Number.isFinite(finalTaxAmount) ||
-      finalTaxAmount < 0 ||
-      finalTaxAmount > totalAmount
-    ) {
-      throw new Error('Invalid tax amount.')
+    
+    let savedTaxSnapshot
+    
+    try {
+      savedTaxSnapshot = JSON.parse(order.notes?.taxSnapshot || '')
+    } catch (error) {
+      throw new Error('Tax snapshot not found or invalid for this order.')
     }
-    // Create historical tax snapshot for this booking
-      const activeTaxes = await Tax.find({ active: true })
-      
-      const bookingSubtotal = Number(
-        (
-          dailyPricing.reduce(
-            (sum, day) => sum + Number(day.amount || 0),
-            0
-          ) + Number(foodResult.foodTotal || 0)
-        ).toFixed(2)
-      )
-      
-      const bookingNights = dailyPricing.length
-      
-      const savedTaxBreakdown = createTaxSnapshot(
-        activeTaxes,
-        bookingSubtotal,
-        bookingNights
-      )
+    
+    if (
+      !savedTaxSnapshot ||
+      !Array.isArray(savedTaxSnapshot.taxBreakdown)
+    ) {
+      throw new Error('Invalid tax snapshot.')
+    }
+    
+    const bookingSubtotal = Number(savedTaxSnapshot.subtotal)
+    const finalTaxAmount = Number(savedTaxSnapshot.taxAmount)
+    const savedTaxBreakdown = savedTaxSnapshot.taxBreakdown
+    
+    const calculatedTaxTotal = Number(
+      savedTaxBreakdown.reduce(
+        (sum, tax) => sum + Number(tax.amount || 0),
+        0
+      ).toFixed(2)
+    )
+    
+    if (
+      !Number.isFinite(bookingSubtotal) ||
+      !Number.isFinite(finalTaxAmount) ||
+      bookingSubtotal < 0 ||
+      finalTaxAmount < 0 ||
+      Math.abs(calculatedTaxTotal - finalTaxAmount) > 0.01 ||
+      Math.abs(bookingSubtotal + finalTaxAmount - totalAmount) > 0.01
+    ) {
+      throw new Error('Tax snapshot does not match the Razorpay order amount.')
+    }
 
     const startDate = new Date(`${checkIn}T00:00:00.000Z`)
     const endDate = new Date(`${checkOut}T00:00:00.000Z`)
