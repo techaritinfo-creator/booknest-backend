@@ -2224,3 +2224,130 @@ export const handleRazorpayWebhook = async (req, res) => {
     return res.status(500).send('Webhook processing failed.')
   }
 }
+
+
+// Get booking details for receipt
+export const getBookingReceipt = async (req, res) => {
+  try {
+    const { id } = req.params
+
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: 'Booking ID is required.'
+      })
+    }
+
+    // Find booking by MongoDB ID or Booking ID
+    let booking
+
+    if (mongoose.Types.ObjectId.isValid(id)) {
+      booking = await Booking.findById(id).lean()
+    } else {
+      booking = await Booking.findOne({
+        bookingId: id
+      }).lean()
+    }
+
+    if (!booking) {
+      return res.status(404).json({
+        success: false,
+        message: 'Booking not found.'
+      })
+    }
+
+    // Get property details
+    const property = await Property.findById(
+      booking.propertyId
+    ).select(
+      'name address city state country pincode contactNumber email checkInTime checkOutTime termsAndConditions cancellationPolicy bookingRefundPolicy'
+    ).lean()
+
+    if (!property) {
+      return res.status(404).json({
+        success: false,
+        message: 'Property details not found.'
+      })
+    }
+
+    // Calculate total nights
+    const checkIn = new Date(booking.checkIn)
+    const checkOut = new Date(booking.checkOut)
+
+    const nights = Math.round(
+      (Date.UTC(
+        checkOut.getUTCFullYear(),
+        checkOut.getUTCMonth(),
+        checkOut.getUTCDate()
+      ) - Date.UTC(
+        checkIn.getUTCFullYear(),
+        checkIn.getUTCMonth(),
+        checkIn.getUTCDate()
+      )) / (1000 * 60 * 60 * 24)
+    )
+
+    // Prepare receipt data
+    const receiptData = {
+      receiptNumber: booking.receiptNumber || '',
+      bookingId: booking.bookingId,
+
+      property,
+
+      guest: booking.guest,
+
+      checkIn: booking.checkIn,
+      checkOut: booking.checkOut,
+      nights,
+
+      adults: booking.adults,
+      children: booking.children,
+
+      paymentMethod: booking.paymentMethod,
+      paymentDate: booking.paymentDate,
+      narration: booking.narration || '',
+
+      dailyPricing: booking.dailyPricing || [],
+
+      selectedMeals: booking.selectedMeals || [],
+      offlineFoodItems: booking.offlineFoodItems || [],
+
+      baseAmount: Number(booking.baseAmount || 0),
+      foodTotal: Number(booking.foodTotal || 0),
+
+      taxAmount: Number(booking.taxAmount || 0),
+      taxBreakdown: booking.taxBreakdown || [],
+
+      amountAdjustments: booking.amountAdjustments || [],
+      checkoutExtensions: booking.checkoutExtensions || [],
+
+      totalAmount: Number(booking.totalAmount || 0),
+      amountPaid: Number(booking.amountPaid || 0),
+      dueAmount: Number(booking.dueAmount || 0),
+
+      payments: booking.payments || [],
+
+      paymentStatus: booking.paymentStatus,
+      bookingStatus: booking.bookingStatus,
+
+      currency: booking.currency || 'INR',
+
+      createdAt: booking.createdAt,
+      updatedAt: booking.updatedAt
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Receipt details fetched successfully.',
+      data: receiptData
+    })
+
+  } catch (error) {
+    console.error('Get Booking Receipt Error:', error)
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to fetch receipt details.'
+    })
+  }
+}
+
