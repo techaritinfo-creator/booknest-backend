@@ -1131,9 +1131,12 @@ export const extendCheckout = async (req, res) => {
         additionalFarmhouseAmount
       ).toFixed(2)
     )
-
-    const subtotal = updatedBaseAmount
-
+    const subtotal = Number(
+      (
+        updatedBaseAmount +
+        Number(booking.foodTotal || 0)
+      ).toFixed(2)
+    )
     // Recalculate taxes using active tax settings
     const activeTaxes = await Tax.find({ active: true })
 
