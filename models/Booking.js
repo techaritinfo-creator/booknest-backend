@@ -12,7 +12,7 @@ const paymentEntrySchema = new mongoose.Schema(
     },
     paymentMethod: {
       type: String,
-      enum: ['cash', 'upi', 'bank-transfer', 'other'],
+      enum: ['razorpay', 'cash', 'upi', 'bank-transfer', 'other'],
       required: true
     },
     transactionId: {
