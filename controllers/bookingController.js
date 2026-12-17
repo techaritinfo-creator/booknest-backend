@@ -1156,28 +1156,28 @@ export const extendCheckout = async (req, res) => {
         Number(booking.foodTotal || 0)
       ).toFixed(2)
     )
-    // Recalculate taxes using active tax settings
+   // Recalculate taxes using active tax settings
     const activeTaxes = await Tax.find({ active: true })
-
+    
     const totalNights = Math.round(
       (newEndDate.getTime() -
         new Date(booking.checkIn).getTime()) /
       (1000 * 60 * 60 * 24)
     )
-
-    const taxAmount = Number(
-      activeTaxes.reduce((sum, tax) => {
-        const value = Number(tax.value)
-
-        const amount =
-          tax.unit === 'Percentage'
-            ? subtotal * value / 100
-            : value * totalNights
-
-        return sum + amount
-      }, 0).toFixed(2)
+    
+    // Create updated historical tax snapshot
+    const savedTaxBreakdown = createTaxSnapshot(
+      activeTaxes,
+      subtotal,
+      totalNights
     )
-
+    
+    const taxAmount = Number(
+      savedTaxBreakdown.reduce(
+        (sum, tax) => sum + Number(tax.amount || 0),
+        0
+      ).toFixed(2)
+    )
     const updatedTotalAmount = Number(
       (subtotal + taxAmount).toFixed(2)
     )
@@ -1209,6 +1209,7 @@ export const extendCheckout = async (req, res) => {
     booking.dailyPricing = updatedDailyPricing
     booking.baseAmount = updatedBaseAmount
     booking.taxAmount = taxAmount
+    booking.taxBreakdown = savedTaxBreakdown
     booking.totalAmount = updatedTotalAmount
     booking.amountPaid = amountPaid
     booking.dueAmount = dueAmount
