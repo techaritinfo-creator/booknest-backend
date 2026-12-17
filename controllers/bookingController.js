@@ -170,6 +170,25 @@ const generateReceiptNumber = () => {
 
   return `TF-${datePart}-${randomPart}`
 }
+// Create historical tax snapshot for booking receipts
+const createTaxSnapshot = (taxes, subtotal, nights) => {
+  return taxes.map(tax => {
+    const taxValue = Number(tax.value)
+
+    const amount = tax.unit === 'Percentage'
+      ? subtotal * taxValue / 100
+      : taxValue * nights
+
+    return {
+      taxId: tax._id,
+      name: tax.name,
+      description: tax.description || '',
+      value: taxValue,
+      unit: tax.unit,
+      amount: Number(amount.toFixed(2))
+    }
+  })
+}
 
 // Calculate Booking Price
 export const createBooking = async (req, res) => {
