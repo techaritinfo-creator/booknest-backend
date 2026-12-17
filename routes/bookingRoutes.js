@@ -8,7 +8,8 @@ import {
   createOfflineBooking,
   verifyPayment,
   updateBooking,
-  addBookingPayment
+  addBookingPayment,
+  extendCheckout
 } from '../controllers/bookingController.js'
 import uploadIdentityPDF from '../middleware/identityUpload.js'
 import { uploadIdentityDocument } from '../controllers/identityDocumentController.js'
