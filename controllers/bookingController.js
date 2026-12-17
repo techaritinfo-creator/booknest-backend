@@ -1986,8 +1986,13 @@ export const verifyPayment = async (req, res) => {
         mimeType: identityFile.contentType || 'application/pdf',
         uploadedAt: identityFile.metadata.uploadedAt || new Date()
       },
-
-      baseAmount: Number((totalAmount - finalTaxAmount).toFixed(2)),
+      baseAmount: Number(
+        dailyPricing.reduce(
+          (sum, day) => sum + Number(day.amount || 0),
+          0
+        ).toFixed(2)
+      ),
+      foodTotal: Number(foodResult.foodTotal || 0),
       taxAmount: finalTaxAmount,
       totalAmount,
       
