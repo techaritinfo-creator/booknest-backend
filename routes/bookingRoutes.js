@@ -7,7 +7,8 @@ import {
   createOrder,
   createOfflineBooking,
   verifyPayment,
-  updateBooking
+  updateBooking,
+  addBookingPayment
 } from '../controllers/bookingController.js'
 import uploadIdentityPDF from '../middleware/identityUpload.js'
 import { uploadIdentityDocument } from '../controllers/identityDocumentController.js'
@@ -17,6 +18,7 @@ const router = express.Router()
 router.get('/', authMiddleware, getAllBookings)
 router.get('/payments', authMiddleware, getAllPayments)
 router.put('/:id', authMiddleware, updateBooking)
+router.post('/:id/add-payment', authMiddleware, addBookingPayment)
 router.post('/calculate-price', createBooking)
 router.post('/create-order', createOrder)
 router.post('/create-offline', authMiddleware, createOfflineBooking)
