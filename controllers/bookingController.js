@@ -673,11 +673,17 @@ export const createOrder = async (req, res) => {
     const bookingId = `BN${Date.now()}`
 
     const order = await razorpay.orders.create({
-      amount: Math.round(grandTotal * 100),
-      currency: 'INR',
-      receipt: bookingId
-    })
-
+    amount: Math.round(grandTotal * 100),
+    currency: 'INR',
+    receipt: bookingId,
+    notes: {
+      taxSnapshot: JSON.stringify({
+        subtotal: Number(subtotal.toFixed(2)),
+        taxAmount: Number(taxAmount.toFixed(2)),
+        taxBreakdown
+      })
+    }
+  })
    // 14. Do not create booking before successful payment
 
 // 15. Send order details to frontend
